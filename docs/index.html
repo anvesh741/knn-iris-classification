@@ -1,0 +1,1079 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>[hidden]{display:none!important} body{margin:0} img{max-width:100%}</style>
+<title>Iris KNN Journey</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: a field notebook. A sticky rail of 12 stations on the left; each station reads story → why/what/how → lab bench → check-in. */
+:root{
+  --bg:#f3f6f1; --surface:#ffffff; --surface-2:#e9efe6; --plot:#fbfcfa;
+  --fg:#17211c; --muted:#56635b; --line:#d3dccf; --grid:#e6ece2;
+  --accent:#2b6a4c; --accent-soft:#dcebe1; --accent-fg:#ffffff;
+  --c0:#2f6fde; --c1:#d97a10; --c2:#b03a8c;
+  --good:#2b8a3e; --bad:#c92a2a;
+  --shadow:0 1px 2px rgba(23,33,28,.05),0 10px 28px rgba(23,33,28,.06);
+  --f-display:"Space Grotesk",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1512; --surface:#161e1a; --surface-2:#1f2924; --plot:#121915;
+    --fg:#e4ebe6; --muted:#97a69d; --line:#2c3832; --grid:#1e2822;
+    --accent:#74c99a; --accent-soft:#1c3427; --accent-fg:#0b1710;
+    --c0:#6d9df2; --c1:#f0a443; --c2:#e27cc6;
+    --good:#5cc27a; --bad:#ff7b7b; --shadow:none; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1512; --surface:#161e1a; --surface-2:#1f2924; --plot:#121915;
+  --fg:#e4ebe6; --muted:#97a69d; --line:#2c3832; --grid:#1e2822;
+  --accent:#74c99a; --accent-soft:#1c3427; --accent-fg:#0b1710;
+  --c0:#6d9df2; --c1:#f0a443; --c2:#e27cc6;
+  --good:#5cc27a; --bad:#ff7b7b; --shadow:none; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+h1,h2,h3{font-family:var(--f-display);line-height:1.15;text-wrap:balance;margin:0}
+p{margin:0}
+a{color:var(--accent)}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+/* top bar */
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:20px;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{font-family:var(--f-display);font-weight:700;font-size:17px;color:var(--fg);text-decoration:none;white-space:nowrap}
+.prog{display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0;flex:0 1 340px}
+.prog-track{flex:1;height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.prog-fill{height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .5s ease}
+#progText{font-size:12px;color:var(--muted);white-space:nowrap}
+
+/* hero */
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:40px;padding-block:48px 36px;align-items:center}
+.kicker{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.hero h1{font-size:clamp(32px,5vw,52px);font-weight:700;margin-top:10px;letter-spacing:-.01em}
+.hero p.lead{margin-top:16px;font-size:18px;max-width:60ch;color:var(--fg)}
+.howto{margin:20px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.howto li{display:flex;gap:10px;align-items:baseline;color:var(--muted)}
+.howto b{color:var(--fg);font-weight:600}
+.howto .n{font-family:var(--f-mono);font-size:12px;color:var(--accent);min-width:1.6em}
+.specimen{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow)}
+.specimen h3{font-size:15px;font-weight:600;margin-bottom:12px}
+.spec-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding-block:8px;border-top:1px solid var(--line)}
+.spec-row:first-of-type{border-top:0}
+.sw{width:12px;height:12px;border-radius:50%;display:inline-block;flex:none}
+.sw0{background:var(--c0)} .sw1{background:var(--c1)} .sw2{background:var(--c2)}
+.spec-row em{font-style:italic;font-family:var(--f-display);font-size:16px}
+.spec-row small{color:var(--muted);font-size:12px}
+.spec-foot{margin-top:12px;font-size:13px;color:var(--muted)}
+
+/* layout */
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px;align-items:start}
+.rail{position:sticky;top:calc(env(safe-area-inset-top,0px) + 72px);padding-block:12px}
+.rail ol{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.rail a{display:grid;grid-template-columns:28px minmax(0,1fr) 16px;gap:6px;align-items:center;padding:6px 8px;border-radius:8px;text-decoration:none;color:var(--muted);font-size:14px;line-height:1.3}
+.rail a:hover{background:var(--surface-2);color:var(--fg)}
+.rail a.cur{background:var(--accent-soft);color:var(--fg)}
+.rail .rn{font-family:var(--f-mono);font-size:11px}
+.rail .ck{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;font-size:10px;color:transparent}
+.rail a.done .ck{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+
+/* station */
+.station{padding-block:52px;border-top:1px solid var(--line);display:grid;gap:22px;scroll-margin-top:64px}
+.station:first-child{border-top:0;padding-top:12px}
+.eyebrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.chip{font-family:var(--f-mono);font-size:11px;letter-spacing:.04em;text-transform:none;padding:2px 8px;border-radius:99px;background:var(--surface-2);color:var(--fg)}
+.station h2{font-size:clamp(26px,3.4vw,36px);font-weight:600;letter-spacing:-.01em}
+.story{font-size:17px;max-width:66ch}
+.wwh{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.w{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.wl{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.w p{font-size:15px}
+.w ul{margin:4px 0 0;padding-left:18px;font-size:15px}
+.w code,.story code,.note code{font-family:var(--f-mono);font-size:.88em;background:var(--surface-2);padding:1px 5px;border-radius:4px}
+
+/* lab */
+.lab{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);display:grid;gap:14px;min-width:0}
+.lab-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px}
+.lab-tag{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:2px 8px;border-radius:6px;background:var(--accent);color:var(--accent-fg)}
+.lab-title{font-family:var(--f-display);font-weight:600;font-size:17px}
+.cv{display:block;width:100%;max-width:100%;border-radius:10px;background:var(--plot);border:1px solid var(--line);touch-action:manipulation}
+.cv.drag{touch-action:none;cursor:grab}
+.cv.click{cursor:crosshair}
+.controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);padding:7px 14px;border-radius:8px;font-size:14px;cursor:pointer;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:500}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent);color:var(--fg);font-weight:500}
+.field{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.field select,.field input[type=number]{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:14px;color:var(--fg)}
+.field input[type=number]{width:84px}
+input[type=range]{accent-color:var(--accent);width:180px;max-width:100%}
+.big-k{font-family:var(--f-mono);font-size:15px;color:var(--fg);min-width:3.2em;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:var(--muted);max-width:72ch}
+.readout{font-family:var(--f-mono);font-size:13.5px;font-variant-numeric:tabular-nums;background:var(--surface-2);border-radius:10px;padding:12px 14px;line-height:1.7;overflow-x:auto}
+.readout b{color:var(--fg)}
+.split{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line)}
+.pill.good{border-color:var(--good);color:var(--good)}
+.pill.bad{border-color:var(--bad);color:var(--bad)}
+.pill.mid{border-color:var(--accent);color:var(--accent)}
+
+/* station 2 flows */
+.flows{display:grid;gap:10px}
+.flow{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid var(--line);transition:background .3s,border-color .3s}
+.flow.on{background:var(--accent-soft);border-color:var(--accent)}
+.fl-tag{font-family:var(--f-display);font-weight:600;font-size:15px}
+.fl-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.box{padding:5px 10px;border-radius:8px;background:var(--surface-2);font-size:14px}
+.box.out{background:var(--accent);color:var(--accent-fg)}
+.plus{color:var(--muted)}
+.arrow{position:relative;width:54px;height:2px;background:repeating-linear-gradient(90deg,var(--accent) 0 6px,transparent 6px 12px);background-size:24px 2px;animation:flow 1s linear infinite}
+.arrow::after{content:"";position:absolute;right:-2px;top:-4px;border-left:7px solid var(--accent);border-top:5px solid transparent;border-bottom:5px solid transparent}
+@keyframes flow{to{background-position:24px 0}}
+
+/* station 3 flower */
+.flower-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center}
+.flower-svg{width:100%;max-width:380px;justify-self:center;aspect-ratio:1}
+.flower-svg .part{cursor:pointer;transition:opacity .2s}
+.flower-svg .part:hover{opacity:.85}
+.mtable{width:100%;border-collapse:collapse;font-size:14px}
+.mtable th,.mtable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.mtable td.num{font-family:var(--f-mono);text-align:right;font-variant-numeric:tabular-nums}
+.mtable tr.hl td{background:var(--accent-soft)}
+
+/* station 4 table */
+.tbl-wrap{overflow-x:auto}
+.dtable{border-collapse:collapse;font-size:13.5px;width:100%;min-width:420px}
+.dtable th,.dtable td{padding:6px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.dtable th{font-weight:500;color:var(--muted);font-size:12px}
+.dtable td{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.dtable td.lbl,.dtable th.lbl{text-align:left;font-family:var(--f-body)}
+.dtable .grp th{text-align:center;font-family:var(--f-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.dtable .grp th.gx{color:var(--accent);border-bottom:2px solid var(--accent)}
+.dtable .grp th.gy{color:var(--c2);border-bottom:2px solid var(--c2)}
+.dtable tbody tr{cursor:pointer}
+.dtable tbody tr:hover td{background:var(--surface-2)}
+.dtable tbody tr.shown td{background:var(--accent-soft)}
+
+/* station 7 */
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:6px;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:10px;align-items:baseline;font-size:14px;color:var(--muted);transition:color .2s}
+.steps li::before{content:counter(s);font-family:var(--f-mono);font-size:11px;width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;border:1.5px solid var(--line);flex:none}
+.steps li.on{color:var(--fg);font-weight:500}
+.steps li.on::before{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.steps li.done{color:var(--fg)}
+.steps li.done::before{border-color:var(--accent);color:var(--accent)}
+.votes{display:grid;gap:6px}
+.vrow{display:grid;grid-template-columns:86px minmax(0,1fr) 28px;gap:8px;align-items:center;font-size:13px}
+.vbar{height:12px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.vbar i{display:block;height:100%;width:0;border-radius:99px;transition:width .25s}
+.pred{font-family:var(--f-display);font-size:18px;font-weight:600;min-height:1.4em}
+.nbl{font-family:var(--f-mono);font-size:12.5px;color:var(--muted);display:grid;gap:2px}
+.nbl div{display:flex;gap:8px;align-items:center}
+
+/* station 11 */
+.cm{border-collapse:separate;border-spacing:4px;font-size:13px}
+.cm th{font-weight:500;color:var(--muted);font-size:12px;padding:4px}
+.cm th.rowh{text-align:right}
+.cm td{width:64px;height:52px;text-align:center;font-family:var(--f-mono);font-size:18px;border-radius:8px;background:var(--surface-2);transition:background .3s,transform .2s}
+.cm td.diag{background:var(--accent-soft)}
+.cm td.err{background:color-mix(in srgb,var(--bad) 18%,var(--surface))}
+.cm td.flash{transform:scale(1.12)}
+.cm-wrap{overflow-x:auto}
+.cur-card{font-size:14px;padding:10px 12px;border-radius:10px;border:1px dashed var(--line);min-height:44px}
+.folds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.fold{border:1.5px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:6px;transition:border-color .3s,background .3s}
+.fold.test{border-color:var(--accent);background:var(--accent-soft)}
+.fold .sq{display:flex;flex-wrap:wrap;gap:2px}
+.fold .sq i{width:7px;height:7px;border-radius:2px;display:block}
+.fold .fl{font-family:var(--f-mono);font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.fold .fs{font-family:var(--f-mono);font-size:14px;font-weight:500;min-height:1.4em}
+
+/* station 12 */
+.pipe{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pipe button{width:100%;text-align:left;border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;cursor:pointer;display:grid;gap:2px;transition:background .3s,border-color .3s,transform .3s}
+.pipe button:hover{border-color:var(--accent)}
+.pipe button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);transform:translateY(-2px)}
+.pipe .pn{font-family:var(--f-mono);font-size:11px;opacity:.8}
+.pipe .pt{font-family:var(--f-display);font-weight:600;font-size:16px}
+.pdetail{display:grid;gap:8px}
+.pdetail pre{margin:0;font-family:var(--f-mono);font-size:13px;background:var(--surface-2);padding:12px 14px;border-radius:10px;overflow-x:auto}
+
+/* quiz */
+.quiz{display:grid;gap:14px;padding:16px;border-radius:14px;border:1.5px dashed var(--line)}
+.quiz-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.quiz-h h3{font-size:16px;font-weight:600}
+.qq{display:grid;gap:8px}
+.qq p.qt{font-weight:500}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{border:1.5px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:8px;cursor:pointer;font-size:14px;text-align:left}
+.opt:hover{border-color:var(--accent)}
+.opt.right{border-color:var(--good);background:color-mix(in srgb,var(--good) 14%,var(--surface))}
+.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--surface))}
+.fb{font-size:14px;color:var(--muted);min-height:0}
+.fb.ok{color:var(--good)}
+.fb.no{color:var(--bad)}
+
+.finish{padding-block:48px 80px;border-top:1px solid var(--line);display:grid;gap:14px}
+.finish h2{font-size:30px}
+.finish ol{margin:0;padding-left:20px;display:grid;gap:6px;max-width:70ch}
+
+@media (max-width:980px){
+  .layout{grid-template-columns:minmax(0,1fr);gap:0}
+  .rail{position:static;padding-block:0 8px;overflow-x:auto}
+  .rail ol{display:flex;gap:6px;width:max-content}
+  .rail a{grid-template-columns:auto auto 16px;white-space:nowrap;border:1px solid var(--line)}
+  .hero{grid-template-columns:minmax(0,1fr);gap:24px;padding-block:32px 24px}
+}
+@media (max-width:760px){
+  .wwh{grid-template-columns:minmax(0,1fr)}
+  .split,.flower-wrap{grid-template-columns:minmax(0,1fr)}
+  .flow{grid-template-columns:minmax(0,1fr)}
+  .pipe{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .folds{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .fold{padding:5px}
+  .fold .sq i{width:5px;height:5px}
+  .station{padding-block:40px}
+  .prog{flex-basis:160px}
+}
+@media (prefers-reduced-motion: reduce){
+  .arrow{animation:none}
+  *{transition:none!important}
+}
+</style>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="#top">Iris KNN Journey</a>
+    <div class="prog" title="Stations completed (answer every check-in question correctly)">
+      <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+      <span id="progText" class="mono">0 / 12 stations</span>
+    </div>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <section class="hero">
+    <div>
+      <div class="kicker">Pattern Recognition · Course project companion</div>
+      <h1>How a computer learns to tell three irises apart</h1>
+      <p class="lead">Twelve stations take you from “what is a pattern?” to a complete K-Nearest Neighbours experiment on the real Iris dataset. No prior knowledge needed. Each station points to the matching step in <code class="mono">KNN_Iris_Project.ipynb</code>.</p>
+      <ul class="howto">
+        <li><span class="n">01</span><span><b>Read the story.</b> It covers why, what and how.</span></li>
+        <li><span class="n">02</span><span><b>Play in the lab.</b> Every chart is live and uses the real 150 flowers.</span></li>
+        <li><span class="n">03</span><span><b>Answer the check-in.</b> Get every question right to tick off the station. Progress is saved in this browser.</span></li>
+      </ul>
+    </div>
+    <aside class="specimen" aria-label="Dataset at a glance">
+      <h3>The dataset at a glance</h3>
+      <div class="spec-row"><span class="sw sw0"></span><em>Iris setosa</em><small class="mono">50 flowers</small></div>
+      <div class="spec-row"><span class="sw sw1"></span><em>Iris versicolor</em><small class="mono">50 flowers</small></div>
+      <div class="spec-row"><span class="sw sw2"></span><em>Iris virginica</em><small class="mono">50 flowers</small></div>
+      <p class="spec-foot">4 measurements per flower, in centimetres: sepal length, sepal width, petal length, petal width. Collected by Edgar Anderson and published by R. A. Fisher in 1936.</p>
+    </aside>
+  </section>
+
+  <div class="layout">
+    <nav class="rail" aria-label="Stations"><ol id="railList"></ol></nav>
+
+    <div class="stations">
+
+      <!-- 1 -->
+      <section class="station" id="s1">
+        <div class="eyebrow"><span>Station 01</span><span class="chip">Foundations</span></div>
+        <h2>What is a pattern?</h2>
+        <p class="story">You spot a friend's face in a crowd, recognise handwriting on an envelope, or pick a ripe mango by its colour. You have never seen that exact face, letter or mango before, yet you decide in a moment. That is <b>pattern recognition</b>: noticing regularities in things you have seen before, and using them to make a decision about something new. In this project a computer does the same with flowers.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>Every idea in this project, from features and distance to KNN and accuracy, is a precise version of this one everyday skill. A computer needs it spelled out step by step.</p></div>
+          <div class="w"><span class="wl">What</span><p>A <b>pattern</b> is a regularity shared by objects of the same group. Pattern recognition means: describe objects by measurable properties, find groups, then decide the group of new objects.</p></div>
+          <div class="w"><span class="wl">How</span><p>The property you pay attention to decides the pattern you find. Sort the same 18 shapes by <i>shape</i>, then by <i>colour</i>, and watch the groups change completely.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Sort the shapes</span></div>
+          <canvas id="c1" class="cv" style="aspect-ratio:16/7" aria-label="Animated shapes being grouped"></canvas>
+          <div class="controls" id="ctl1">
+            <button class="btn" data-mode="shape" aria-pressed="false">Group by shape</button>
+            <button class="btn" data-mode="col" aria-pressed="false">Group by colour</button>
+            <button class="btn" data-mode="mixed" aria-pressed="true">Mix them up</button>
+          </div>
+          <p class="note" id="r1">The shapes are mixed. Choose a property to group them by.</p>
+        </div>
+        <div class="quiz" data-station="1"></div>
+      </section>
+
+      <!-- 2 -->
+      <section class="station" id="s2">
+        <div class="eyebrow"><span>Station 02</span><span class="chip">Foundations</span></div>
+        <h2>Rules by hand vs learning from examples</h2>
+        <p class="story">One way to make a computer recognise flowers is to have an expert write rules by hand: “if the petal is shorter than 2.5 cm, it's setosa.” That works for easy cases and breaks on hard ones. <b>Machine learning</b> turns this around. We give the computer many examples together with the right answers, and it works out the rule itself.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>Versicolor and virginica overlap. No simple hand-written rule separates them cleanly. Try it in the lab below.</p></div>
+          <div class="w"><span class="wl">What</span><p><b>Supervised learning</b>: learning from <i>labelled</i> examples (input + correct answer). <b>Classification</b>: the answer is a category. Our project is supervised classification.</p></div>
+          <div class="w"><span class="wl">How</span><p>In ordinary programming, a person writes the rules. In machine learning, the computer receives data plus answers and produces the rules (a <b>model</b>).</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Be the rule-writer</span></div>
+          <div class="flows">
+            <div class="flow" id="flowA"><span class="fl-tag">Traditional programming</span><div class="fl-row"><span class="box">Rules (a person writes them)</span><span class="plus">+</span><span class="box">Data</span><span class="arrow" aria-hidden="true"></span><span class="box out">Answers</span></div></div>
+            <div class="flow on" id="flowB"><span class="fl-tag">Machine learning</span><div class="fl-row"><span class="box">Data</span><span class="plus">+</span><span class="box">Answers (labels)</span><span class="arrow" aria-hidden="true"></span><span class="box out">Rules (a model)</span></div></div>
+          </div>
+          <canvas id="c2" class="cv" style="aspect-ratio:16/6" aria-label="Petal lengths of versicolor and virginica with a threshold line"></canvas>
+          <div class="controls">
+            <label class="field" for="t2">Your rule: petal length &lt; <span class="big-k" id="t2v">4.50</span> cm → versicolor, else virginica</label>
+            <input type="range" id="t2" min="3" max="6.5" step="0.05" value="4.5">
+          </div>
+          <div class="readout" id="r2"></div>
+        </div>
+        <div class="quiz" data-station="2"></div>
+      </section>
+
+      <!-- 3 -->
+      <section class="station" id="s3">
+        <div class="eyebrow"><span>Station 03</span><span class="chip">Notebook step 1</span></div>
+        <h2>Meet the Iris flowers</h2>
+        <p class="story">In 1936 the statistician R. A. Fisher published measurements of 150 iris flowers collected by the botanist Edgar Anderson: 50 from each of three species. It became the “hello world” of pattern recognition. Each flower has <b>sepals</b>, the outer parts that protect the bud (in irises they droop down and are called <i>falls</i>), and <b>petals</b>, the inner parts (in irises they stand upright).</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>You can't recognise patterns in data you don't understand. Knowing what was measured explains later results, such as why petals matter so much.</p></div>
+          <div class="w"><span class="wl">What</span><p>3 classes: <i>setosa, versicolor, virginica</i>. 4 measurements in cm: sepal length and width, petal length and width. 150 flowers, 50 per class, so the dataset is <b>balanced</b>.</p></div>
+          <div class="w"><span class="wl">How</span><p>Choose a species to see its <b>average</b> flower drawn to scale from the real data. Hover over or tap a sepal or petal to see what is measured.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Average flower of each species, drawn to scale</span></div>
+          <div class="controls" id="ctl3">
+            <button class="btn" data-sp="0" aria-pressed="true">Setosa</button>
+            <button class="btn" data-sp="1" aria-pressed="false">Versicolor</button>
+            <button class="btn" data-sp="2" aria-pressed="false">Virginica</button>
+          </div>
+          <div class="flower-wrap">
+            <svg class="flower-svg" id="flower" viewBox="-180 -180 360 360" role="img" aria-label="Iris flower diagram">
+              <g id="fl-sepals"></g><g id="fl-petals"></g>
+              <circle r="9" id="fl-center"></circle>
+              <g id="fl-measure"></g>
+            </svg>
+            <div style="display:grid;gap:10px;min-width:0">
+              <table class="mtable" id="mt3">
+                <thead><tr><th>Measurement</th><th style="text-align:right">Average (cm)</th></tr></thead>
+                <tbody></tbody>
+              </table>
+              <p class="note" id="r3">Tap a sepal or a petal in the drawing.</p>
+            </div>
+          </div>
+        </div>
+        <div class="quiz" data-station="3"></div>
+      </section>
+
+      <!-- 4 -->
+      <section class="station" id="s4">
+        <div class="eyebrow"><span>Station 04</span><span class="chip">Notebook step 1</span></div>
+        <h2>Features and labels: turning flowers into numbers</h2>
+        <p class="story">A computer cannot see a flower. It only sees numbers. So each flower becomes one row in a table: four numbers that describe it, plus the name of its species.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>Turning objects into numbers (<b>feature extraction</b>) is the first step of every pattern-recognition system. If the numbers don't capture the difference, nothing later can fix it.</p></div>
+          <div class="w"><span class="wl">What</span><ul><li><b>Sample</b>: one flower (one row)</li><li><b>Feature</b>: one measurement (one column)</li><li><b>Feature vector</b>: a row's 4 numbers</li><li><b>Label</b>: the correct species</li><li>In code: <code>X</code> = features, <code>y</code> = labels</li></ul></div>
+          <div class="w"><span class="wl">How</span><p>Click a row. Its two petal numbers become (x, y) coordinates, and the flower becomes a dot on a graph.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">From table row to dot</span></div>
+          <div class="split">
+            <div style="display:grid;gap:10px;min-width:0">
+              <div class="tbl-wrap"><table class="dtable" id="t4"></table></div>
+              <div class="controls"><button class="btn primary" id="all4">Show all 150 flowers</button><button class="btn" id="reset4">Reset</button></div>
+            </div>
+            <canvas id="c4" class="cv" style="aspect-ratio:4/3" aria-label="Scatter plot of petal length vs petal width"></canvas>
+          </div>
+          <div class="readout" id="r4">Click a row in the table.</div>
+        </div>
+        <div class="quiz" data-station="4"></div>
+      </section>
+
+      <!-- 5 -->
+      <section class="station" id="s5">
+        <div class="eyebrow"><span>Station 05</span><span class="chip">Notebook step 2 · EDA</span></div>
+        <h2>Feature space: similar flowers live close together</h2>
+        <p class="story">Put every flower on the graph and something remarkable appears: flowers of the same species bunch together. Similar flowers have similar numbers, so they sit near each other. This single observation is the whole idea behind KNN.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>If the classes form separate clouds, a computer can learn to tell them apart. Looking first (<b>Exploratory Data Analysis</b>) shows which features will help.</p></div>
+          <div class="w"><span class="wl">What</span><p><b>Feature space</b> is an imaginary space with one axis per feature. 2 features make a flat map. 4 features make a 4-D space we cannot draw, but the maths works exactly the same.</p></div>
+          <div class="w"><span class="wl">How</span><p>Pick any two features for the axes and watch the flowers move. The readout shows how well KNN would do using only those two features.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Choose the axes</span></div>
+          <div class="controls">
+            <label class="field" for="fx5">x-axis <select id="fx5"></select></label>
+            <label class="field" for="fy5">y-axis <select id="fy5"></select></label>
+            <div class="legend"><span><i class="sw sw0"></i>setosa</span><span><i class="sw sw1"></i>versicolor</span><span><i class="sw sw2"></i>virginica</span></div>
+          </div>
+          <canvas id="c5" class="cv" style="aspect-ratio:16/9" aria-label="Scatter plot of the iris dataset"></canvas>
+          <div class="readout" id="r5"></div>
+          <p class="note"><b>Try this:</b> compare <i>petal length × petal width</i> with <i>sepal length × sepal width</i>. Which pair keeps the colours apart? Experiment B in the notebook (Step 7) measures this properly for all 15 feature combinations.</p>
+        </div>
+        <div class="quiz" data-station="5"></div>
+      </section>
+
+      <!-- 6 -->
+      <section class="station" id="s6">
+        <div class="eyebrow"><span>Station 06</span><span class="chip">Notebook steps 5 & 8</span></div>
+        <h2>Distance: measuring “how similar”</h2>
+        <p class="story">“Close together” needs a precise meaning. We measure the distance between two flowers with a formula, the same Pythagoras theorem from school. A small distance means similar flowers.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>KNN looks for the <i>nearest</i> neighbours, so it needs a ruler. Which ruler (the <b>metric</b>) to use is one of the notebook's experiments.</p></div>
+          <div class="w"><span class="wl">What</span><ul><li><b>Euclidean</b>: the straight line, √(Δx² + Δy²)</li><li><b>Manhattan</b>: walking city blocks, |Δx| + |Δy|</li><li>For 4 features, add the other two differences in the same way.</li></ul></div>
+          <div class="w"><span class="wl">How</span><p>Drag point A or B. The two legs of the triangle are the differences in each feature, and the slanted side is the Euclidean distance.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Drag the points</span></div>
+          <canvas id="c6" class="cv drag" style="aspect-ratio:16/9" aria-label="Two draggable points with distance lines"></canvas>
+          <div class="controls">
+            <button class="btn" id="rand6">Random points</button>
+            <div class="legend"><span><i class="sw" style="background:var(--accent)"></i>Euclidean (straight line)</span><span><i class="sw" style="background:var(--c1)"></i>Manhattan (along the grid)</span></div>
+          </div>
+          <div class="readout" id="r6"></div>
+          <div class="readout" id="r6b"></div>
+        </div>
+        <div class="quiz" data-station="6"></div>
+      </section>
+
+      <!-- 7 -->
+      <section class="station" id="s7">
+        <div class="eyebrow"><span>Station 07</span><span class="chip">Notebook step 5</span></div>
+        <h2>The K-Nearest Neighbours algorithm</h2>
+        <p class="story">Now the whole algorithm. A new flower arrives with no name. KNN says: <i>find the K flowers in our collection that are most similar to it, and let them vote.</i> “Tell me who your neighbours are, and I'll tell you who you are.”</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>It is the simplest classifier that works well, and our whole project is built on it. Understanding it fully lets you explain every result.</p></div>
+          <div class="w"><span class="wl">What</span><ul><li>Store all training flowers (that is the whole “training”)</li><li>Measure the distance to each one</li><li>Keep the <b>K</b> nearest</li><li>Majority vote → predicted species</li></ul><p style="margin-top:6px">KNN does no work until asked, so it is called a <b>lazy learner</b>.</p></div>
+          <div class="w"><span class="wl">How</span><p>Click or tap anywhere on the graph to drop a mystery flower ●. Change K with the slider. With the graph focused, arrow keys nudge the flower. Try the border between orange and magenta.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Drop a mystery flower</span></div>
+          <div class="controls">
+            <label class="field" for="k7">K = <span class="big-k" id="k7v">5</span></label>
+            <input type="range" id="k7" min="1" max="25" step="1" value="5">
+            <button class="btn" id="replay7">Replay animation</button>
+          </div>
+          <div class="split">
+            <canvas id="c7" class="cv click" tabindex="0" style="aspect-ratio:4/3" aria-label="Click to place a new flower; its K nearest neighbours vote"></canvas>
+            <div style="display:grid;gap:14px;min-width:0">
+              <ol class="steps" id="steps7">
+                <li>Measure the distance to all 150 flowers</li>
+                <li>Grow a circle until it holds K flowers</li>
+                <li>Count the votes inside the circle</li>
+                <li>Predict the majority species</li>
+              </ol>
+              <div class="votes" id="votes7"></div>
+              <div class="pred" id="pred7"></div>
+              <div class="nbl" id="nb7"></div>
+            </div>
+          </div>
+          <p class="note">This lab uses two features (petal length and width) so we can draw it. In the notebook KNN uses all four. The idea is identical, only in 4-D.</p>
+        </div>
+        <div class="quiz" data-station="7"></div>
+      </section>
+
+      <!-- 8 -->
+      <section class="station" id="s8">
+        <div class="eyebrow"><span>Station 08</span><span class="chip">Notebook steps 6 & 10 · RQ1</span></div>
+        <h2>Choosing K: overfitting vs underfitting</h2>
+        <p class="story">K is a setting <i>we</i> choose; the model does not learn it. A setting like this is called a <b>hyperparameter</b>. It controls how cautious the model is. Asking 1 neighbour is jumpy. Asking all 149 is so cautious that it stops listening.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>Choosing K is research question 1 of your project. The wrong K gives a bad model even with perfect data.</p></div>
+          <div class="w"><span class="wl">What</span><ul><li><b>Small K</b>: jagged borders and islands, fooled by single odd flowers. This is <b>overfitting</b> (high variance).</li><li><b>Large K</b>: too smooth, and the majority wins everywhere. This is <b>underfitting</b> (high bias).</li><li>The best K sits in between and is chosen by cross-validation.</li></ul></div>
+          <div class="w"><span class="wl">How</span><p>Move the slider. The background colour is what KNN predicts at each spot. Flowers marked ✕ are mistakes when a flower isn't allowed to vote for itself (<b>leave-one-out</b>).</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Slide K and watch the borders</span></div>
+          <div class="controls">
+            <label class="field" for="k8">K = <span class="big-k" id="k8v">5</span></label>
+            <input type="range" id="k8" min="1" max="149" step="1" value="5" style="width:260px">
+            <button class="btn" data-k="1">K = 1</button><button class="btn" data-k="7">K = 7</button><button class="btn" data-k="60">K = 60</button><button class="btn" data-k="120">K = 120</button>
+            <span id="zone8" class="pill mid">Sensible range</span>
+          </div>
+          <canvas id="c8" class="cv" style="aspect-ratio:16/8" aria-label="Decision regions of KNN"></canvas>
+          <canvas id="c8b" class="cv" style="aspect-ratio:16/5" aria-label="Accuracy versus K chart"></canvas>
+          <div class="legend"><span><i class="sw" style="background:var(--muted)"></i>Training accuracy (each flower can see itself)</span><span><i class="sw" style="background:var(--accent)"></i>Honest accuracy (leave-one-out)</span></div>
+          <div class="readout" id="r8"></div>
+        </div>
+        <div class="quiz" data-station="8"></div>
+      </section>
+
+      <!-- 9 -->
+      <section class="station" id="s9">
+        <div class="eyebrow"><span>Station 09</span><span class="chip">Notebook step 4</span></div>
+        <h2>Feature scaling: same ruler for every feature</h2>
+        <p class="story">Imagine someone measured petal width in <b>millimetres</b> instead of centimetres. The flowers haven't changed, but a 1 cm difference is now written as “10”. The distance formula only sees numbers, so it now treats width as ten times more important.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>Features with bigger numbers drown out the others in the distance. Scaling gives every feature an equal voice.</p></div>
+          <div class="w"><span class="wl">What</span><p><b>Standardisation</b> (z-score): <code>z = (x − mean) / std</code>. Each feature ends up centred on 0 with a spread of 1. Rule: compute the mean and std on the <b>training set only</b>.</p></div>
+          <div class="w"><span class="wl">How</span><p>Switch between the three views. Both axes are drawn to the <i>same</i> scale, so you see what the distance formula sees. The circle holds the 7 nearest neighbours of the black flower.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">What the distance formula sees</span></div>
+          <div class="controls" id="ctl9">
+            <button class="btn" data-m="mm" aria-pressed="false">Length in cm, width in mm</button>
+            <button class="btn" data-m="cm" aria-pressed="true">Both in cm</button>
+            <button class="btn" data-m="z" aria-pressed="false">Standardised (z-scores)</button>
+          </div>
+          <canvas id="c9" class="cv" style="aspect-ratio:16/9" aria-label="Neighbourhood under different scalings"></canvas>
+          <div class="readout" id="r9"></div>
+        </div>
+        <div class="quiz" data-station="9"></div>
+      </section>
+
+      <!-- 10 -->
+      <section class="station" id="s10">
+        <div class="eyebrow"><span>Station 10</span><span class="chip">Notebook step 3</span></div>
+        <h2>Train / test split: keep an exam the model has never seen</h2>
+        <p class="story">A teacher who lets students practise on the exact exam questions can't use those same questions to grade them. We do the same with data: hide part of it, and use it only once at the very end.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>We want to know how the model does on <b>new</b> flowers. Testing on training data gives falsely perfect scores (remember K = 1 in station 8).</p></div>
+          <div class="w"><span class="wl">What</span><ul><li><b>Training set</b> (≈80%): the flowers it learns from</li><li><b>Test set</b> (≈20%): locked away</li><li><b>Stratify</b>: the same species mix in both sets</li><li><b>random_state</b>: a seed that makes the shuffle repeatable</li></ul></div>
+          <div class="w"><span class="wl">How</span><p>Press <i>Shuffle &amp; split</i>. Change the seed or the test size and try again. The same seed always gives the same split. Station 11 grades a model on this split.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Shuffle, then split</span></div>
+          <div class="controls">
+            <label class="field" for="seed10">random_state <input type="number" id="seed10" value="42" min="0" max="99999"></label>
+            <label class="field" for="pct10">test size <span class="big-k" id="pct10v">20%</span></label>
+            <input type="range" id="pct10" min="10" max="50" step="10" value="20">
+            <button class="btn primary" id="go10">Shuffle &amp; split</button>
+            <button class="btn" id="sort10">Put back in order</button>
+          </div>
+          <canvas id="c10" class="cv" style="aspect-ratio:16/7" aria-label="150 flowers being split into training and test sets"></canvas>
+          <div class="readout" id="r10"></div>
+        </div>
+        <div class="quiz" data-station="10"></div>
+      </section>
+
+      <!-- 11 -->
+      <section class="station" id="s11">
+        <div class="eyebrow"><span>Station 11</span><span class="chip">Notebook steps 6 & 9</span></div>
+        <h2>Measuring performance: marking the exam</h2>
+        <p class="story">The model has predicted every locked test flower. Now we mark the exam. One number (accuracy) tells us <i>how often</i> it is right. A table (the confusion matrix) tells us <i>where</i> it goes wrong. Cross-validation tells us how much to trust the number.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>The proposal promises evaluation “by accuracy scores, confusion matrices and graphs”. This is it.</p></div>
+          <div class="w"><span class="wl">What</span><ul><li><b>Accuracy</b> = correct ÷ total</li><li><b>Confusion matrix</b>: rows = the true species, columns = the predicted species, diagonal = correct</li><li><b>Precision</b>: of the flowers predicted X, how many are X</li><li><b>Recall</b>: of the real X flowers, how many we found</li><li><b>k-fold CV</b>: each fold takes a turn as the test, then the scores are averaged</li></ul></div>
+          <div class="w"><span class="wl">How</span><p>Uses your split from station 10 and a KNN on all 4 standardised features. Press <i>Mark the test</i> to watch each flower land in the matrix, then run 5-fold cross-validation.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Confusion matrix, live</span></div>
+          <div class="controls">
+            <label class="field" for="k11">K = <span class="big-k" id="k11v">5</span></label>
+            <input type="range" id="k11" min="1" max="25" step="1" value="5">
+            <button class="btn primary" id="go11">Mark the test</button>
+          </div>
+          <div class="split">
+            <div class="cm-wrap"><table class="cm" id="cm11"></table></div>
+            <div style="display:grid;gap:10px;min-width:0">
+              <div class="cur-card" id="cur11">Press “Mark the test”.</div>
+              <div class="readout" id="r11"></div>
+            </div>
+          </div>
+          <div class="lab-head" style="margin-top:6px"><span class="lab-tag">Lab</span><span class="lab-title">5-fold cross-validation</span></div>
+          <div class="folds" id="folds11"></div>
+          <div class="controls"><button class="btn primary" id="cv11">Run 5-fold CV</button><span class="readout" id="cvr11" style="padding:6px 12px"></span></div>
+        </div>
+        <div class="quiz" data-station="11"></div>
+      </section>
+
+      <!-- 12 -->
+      <section class="station" id="s12">
+        <div class="eyebrow"><span>Station 12</span><span class="chip">All notebook steps</span></div>
+        <h2>The whole pipeline, start to finish</h2>
+        <p class="story">You now know every piece. Here is the whole machine, in the order the notebook runs it. In your report and viva you will walk through exactly this flow.</p>
+        <div class="wwh">
+          <div class="w"><span class="wl">Why</span><p>Examiners want to see that you understand how the pieces connect, and why the order matters (split <i>before</i> scaling, tune on CV, test once).</p></div>
+          <div class="w"><span class="wl">What</span><p>Collect → Explore → Split → Scale → Train → Tune → Evaluate → Conclude. Every pattern-recognition system follows this skeleton.</p></div>
+          <div class="w"><span class="wl">How</span><p>Press <i>Play</i>, or click any stage to see its purpose, its notebook step, and the code that does it.</p></div>
+        </div>
+        <div class="lab">
+          <div class="lab-head"><span class="lab-tag">Lab</span><span class="lab-title">Run the pipeline</span></div>
+          <ol class="pipe" id="pipe12"></ol>
+          <div class="controls"><button class="btn primary" id="play12">Play</button></div>
+          <div class="pdetail" id="pd12"></div>
+        </div>
+        <div class="quiz" data-station="12"></div>
+      </section>
+
+      <section class="finish" id="finish">
+        <div class="kicker">After the journey</div>
+        <h2>Now build it for real</h2>
+        <ol>
+          <li>Open <code class="mono">KNN_Iris_Project.ipynb</code> in Google Colab (File → Upload notebook).</li>
+          <li>Run Steps 0–11 in order. Before each step, revisit the station named in its chip.</li>
+          <li>Fill in every 📝 “What did we observe?” cell. Those notes become your report.</li>
+          <li>Use <code class="mono">PROJECT_GUIDE.md</code> for the report outline, the glossary and the viva questions.</li>
+        </ol>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+(function(){
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+const RM=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Data: Fisher's Iris (scikit-learn version), values ×10 ---------- */
+const SET="51,35,14,2 49,30,14,2 47,32,13,2 46,31,15,2 50,36,14,2 54,39,17,4 46,34,14,3 50,34,15,2 44,29,14,2 49,31,15,1 54,37,15,2 48,34,16,2 48,30,14,1 43,30,11,1 58,40,12,2 57,44,15,4 54,39,13,4 51,35,14,3 57,38,17,3 51,38,15,3 54,34,17,2 51,37,15,4 46,36,10,2 51,33,17,5 48,34,19,2 50,30,16,2 50,34,16,4 52,35,15,2 52,34,14,2 47,32,16,2 48,31,16,2 54,34,15,4 52,41,15,1 55,42,14,2 49,31,15,2 50,32,12,2 55,35,13,2 49,36,14,1 44,30,13,2 51,34,15,2 50,35,13,3 45,23,13,3 44,32,13,2 50,35,16,6 51,38,19,4 48,30,14,3 51,38,16,2 46,32,14,2 53,37,15,2 50,33,14,2";
+const VER="70,32,47,14 64,32,45,15 69,31,49,15 55,23,40,13 65,28,46,15 57,28,45,13 63,33,47,16 49,24,33,10 66,29,46,13 52,27,39,14 50,20,35,10 59,30,42,15 60,22,40,10 61,29,47,14 56,29,36,13 67,31,44,14 56,30,45,15 58,27,41,10 62,22,45,15 56,25,39,11 59,32,48,18 61,28,40,13 63,25,49,15 61,28,47,12 64,29,43,13 66,30,44,14 68,28,48,14 67,30,50,17 60,29,45,15 57,26,35,10 55,24,38,11 55,24,37,10 58,27,39,12 60,27,51,16 54,30,45,15 60,34,45,16 67,31,47,15 63,23,44,13 56,30,41,13 55,25,40,13 55,26,44,12 61,30,46,14 58,26,40,12 50,23,33,10 56,27,42,13 57,30,42,12 57,29,42,13 62,29,43,13 51,25,30,11 57,28,41,13";
+const VIR="63,33,60,25 58,27,51,19 71,30,59,21 63,29,56,18 65,30,58,22 76,30,66,21 49,25,45,17 73,29,63,18 67,25,58,18 72,36,61,25 65,32,51,20 64,27,53,19 68,30,55,21 57,25,50,20 58,28,51,24 64,32,53,23 65,30,55,18 77,38,67,22 77,26,69,23 60,22,50,15 69,32,57,23 56,28,49,20 77,28,67,20 63,27,49,18 67,33,57,21 72,32,60,18 62,28,48,18 61,30,49,18 64,28,56,21 72,30,58,16 74,28,61,19 79,38,64,20 64,28,56,22 63,28,51,15 61,26,56,14 77,30,61,23 63,34,56,24 64,31,55,18 60,30,48,18 69,31,54,21 67,31,56,24 69,31,51,23 58,27,51,19 68,32,59,23 67,33,57,25 67,30,52,23 63,25,50,19 65,30,52,20 62,34,54,23 59,30,51,18";
+const DATA=[];
+[SET,VER,VIR].forEach((s,c)=>s.trim().split(/\s+/).forEach(r=>DATA.push({f:r.split(',').map(n=>+n/10),y:c})));
+const N=DATA.length;
+const NAMES=['setosa','versicolor','virginica'];
+const FEAT=['sepal length','sepal width','petal length','petal width'];
+const CLASS_IDS=[0,1,2].map(c=>DATA.map((d,i)=>d.y===c?i:-1).filter(i=>i>=0));
+
+/* ---------- Helpers ---------- */
+let PAL={};
+function readPal(){const cs=getComputedStyle(document.documentElement);const g=n=>cs.getPropertyValue(n).trim();
+  PAL={c:[g('--c0'),g('--c1'),g('--c2')],fg:g('--fg'),muted:g('--muted'),line:g('--line'),grid:g('--grid'),surface:g('--surface'),plot:g('--plot'),accent:g('--accent'),bad:g('--bad'),good:g('--good')};}
+readPal();
+function rgba(hex,a){let h=(hex||'#888').replace('#','');if(h.length===3)h=h.split('').map(x=>x+x).join('');const n=parseInt(h,16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';}
+function rng(seed){let a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function shuffle(arr,r){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));const t=a[i];a[i]=a[j];a[j]=t;}return a;}
+const ease=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+function tween(dur,step,done){let dead=false;if(RM||dur<=0){step(1);done&&done();return{cancel(){}};}let st=null,raf;
+  function f(t){if(dead)return;if(st===null)st=t;const p=Math.min(1,(t-st)/dur);step(ease(p),p);if(p<1)raf=requestAnimationFrame(f);else done&&done();}
+  raf=requestAnimationFrame(f);return{cancel(){dead=true;cancelAnimationFrame(raf);}};}
+const fmt=v=>String(Math.round(v*100)/100);
+const f1=v=>v.toFixed(1), f2=v=>v.toFixed(2), pct=v=>(v*100).toFixed(1)+'%';
+const euc=(a,b)=>{let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d*d;}return Math.sqrt(s);};
+function vote(seq,k){const v=[0,0,0];for(let i=0;i<k;i++)v[seq[i]]++;const m=Math.max(v[0],v[1],v[2]);for(let i=0;i<k;i++){if(v[seq[i]]===m)return{pred:seq[i],votes:v};}return{pred:seq[0],votes:v};}
+function dotHTML(c){return '<i class="sw sw'+c+'"></i>';}
+
+const STAGES=[];const THEME_CBS=[];
+function stage(cv,draw){const s={cv,ctx:cv.getContext('2d'),w:0,h:0,draw};
+  s.fit=function(){const r=cv.getBoundingClientRect();const d=Math.min(2,window.devicePixelRatio||1);s.w=Math.max(10,r.width);s.h=Math.max(10,r.height);cv.width=Math.round(s.w*d);cv.height=Math.round(s.h*d);s.ctx.setTransform(d,0,0,d,0,0);};
+  s.fit();STAGES.push(s);return s;}
+function clear(s){const c=s.ctx;c.clearRect(0,0,s.w,s.h);c.fillStyle=PAL.plot;c.fillRect(0,0,s.w,s.h);}
+function frame(s,xr,yr,pad){pad=pad||{l:50,r:14,t:14,b:42};const pw=s.w-pad.l-pad.r,ph=s.h-pad.t-pad.b;
+  return{pad,pw,ph,xr,yr,sx:v=>pad.l+(v-xr[0])/(xr[1]-xr[0])*pw,sy:v=>pad.t+ph-(v-yr[0])/(yr[1]-yr[0])*ph,
+    ix:px=>xr[0]+(px-pad.l)/pw*(xr[1]-xr[0]),iy:py=>yr[0]+(pad.t+ph-py)/ph*(yr[1]-yr[0])};}
+function niceStep(range,n){const raw=range/Math.max(1,n);const p=Math.pow(10,Math.floor(Math.log10(raw)));const m=raw/p;return(m<1.5?1:m<3?2:m<7?5:10)*p;}
+function axes(s,F,xlab,ylab,opt){opt=opt||{};const c=s.ctx;c.save();c.lineWidth=1;c.font='11px "JetBrains Mono", ui-monospace, monospace';
+  const xs=opt.xstep||niceStep(F.xr[1]-F.xr[0],Math.max(3,Math.floor(F.pw/70)));
+  const ys=opt.ystep||niceStep(F.yr[1]-F.yr[0],Math.max(2,Math.floor(F.ph/45)));
+  c.strokeStyle=PAL.grid;c.fillStyle=PAL.muted;c.textAlign='center';c.textBaseline='top';
+  for(let i=Math.ceil(F.xr[0]/xs-1e-9);i*xs<=F.xr[1]+1e-9;i++){const v=i*xs,x=Math.round(F.sx(v))+.5;c.beginPath();c.moveTo(x,F.pad.t);c.lineTo(x,F.pad.t+F.ph);c.stroke();c.fillText(opt.xfmt?opt.xfmt(v):fmt(v),x,F.pad.t+F.ph+6);}
+  if(!opt.noY){c.textAlign='right';c.textBaseline='middle';
+    for(let i=Math.ceil(F.yr[0]/ys-1e-9);i*ys<=F.yr[1]+1e-9;i++){const v=i*ys,y=Math.round(F.sy(v))+.5;c.beginPath();c.moveTo(F.pad.l,y);c.lineTo(F.pad.l+F.pw,y);c.stroke();c.fillText(opt.yfmt?opt.yfmt(v):fmt(v),F.pad.l-6,y);}}
+  c.strokeStyle=PAL.line;c.strokeRect(F.pad.l+.5,F.pad.t+.5,F.pw,F.ph);
+  c.font='500 12px Inter, system-ui, sans-serif';c.fillStyle=PAL.fg;c.textAlign='center';c.textBaseline='bottom';
+  if(xlab)c.fillText(xlab,F.pad.l+F.pw/2,s.h-4);
+  if(ylab){c.save();c.translate(13,F.pad.t+F.ph/2);c.rotate(-Math.PI/2);c.textBaseline='middle';c.fillText(ylab,0,0);c.restore();}
+  c.restore();}
+function dot(c,x,y,r,fill,stroke,lw){c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.lineWidth=lw||1;c.strokeStyle=stroke;c.stroke();}}
+function query(c,x,y){dot(c,x,y,8,PAL.fg,PAL.plot,2.5);dot(c,x,y,2.5,PAL.plot);}
+function cross(c,x,y,r){c.save();c.strokeStyle=PAL.bad;c.lineWidth=2;c.beginPath();c.moveTo(x-r,y-r);c.lineTo(x+r,y+r);c.moveTo(x+r,y-r);c.lineTo(x-r,y+r);c.stroke();c.restore();}
+function canvasXY(cv,e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+
+/* ---------- Station 1: shape sorter ---------- */
+(function(){
+  const cv=$('#c1');const r=rng(7);const items=[];
+  for(let i=0;i<18;i++)items.push({shape:i%3,col:Math.floor(i/3)%3,size:.8+r()*.45,x:.06+r()*.88,y:.1+r()*.75});
+  items.forEach(it=>{it.fx=it.x;it.fy=it.y;it.tx=it.x;it.ty=it.y;});
+  let labels=null,lp=0,tw=null;
+  const s=stage(cv,draw);
+  function draw(){clear(s);const c=s.ctx;const u=Math.min(s.w/38,s.h/16);
+    items.forEach(it=>{const x=it.x*s.w,y=it.y*s.h,R=u*it.size;c.fillStyle=PAL.c[it.col];c.beginPath();
+      if(it.shape===0)c.arc(x,y,R,0,Math.PI*2);
+      else if(it.shape===1){c.moveTo(x,y-R*1.15);c.lineTo(x+R*1.1,y+R*.8);c.lineTo(x-R*1.1,y+R*.8);c.closePath();}
+      else c.rect(x-R*.9,y-R*.9,R*1.8,R*1.8);
+      c.fill();});
+    if(labels&&lp>0){c.save();c.globalAlpha=lp;c.fillStyle=PAL.fg;c.font='600 14px "Space Grotesk", system-ui, sans-serif';c.textAlign='center';
+      labels.forEach((l,g)=>c.fillText(l,(2*g+1)/6*s.w,s.h*.92));
+      c.strokeStyle=PAL.line;c.setLineDash([4,4]);for(let g=1;g<3;g++){const x=g/3*s.w;c.beginPath();c.moveTo(x,s.h*.12);c.lineTo(x,s.h*.82);c.stroke();}c.restore();}}
+  function setMode(m){tw&&tw.cancel();
+    if(m==='mixed'){const r2=rng((Math.random()*1e9)|0);items.forEach(it=>{it.tx=.06+r2()*.88;it.ty=.1+r2()*.75;});labels=null;}
+    else{const key=m==='shape'?'shape':'col';const cnt=[0,0,0];
+      items.forEach(it=>{const g=it[key],j=cnt[g]++;it.tx=(2*g+1)/6+((j%3)-1)*.075;it.ty=.3+Math.floor(j/3)*.3;});
+      labels=m==='shape'?['circles','triangles','squares']:['blue','orange','magenta'];}
+    items.forEach(it=>{it.fx=it.x;it.fy=it.y;});
+    tw=tween(900,p=>{items.forEach(it=>{it.x=it.fx+(it.tx-it.fx)*p;it.y=it.fy+(it.ty-it.fy)*p;});lp=labels?p:0;draw();});
+    $$('#ctl1 .btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===m)));
+    $('#r1').textContent=m==='shape'?'Grouped by shape: 3 groups of 6. Colour is ignored completely.':m==='col'?'Grouped by colour: the same objects now form 3 different groups. The feature you choose decides the pattern.':'The shapes are mixed. Choose a property to group them by.';}
+  $$('#ctl1 .btn').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  draw();
+})();
+
+/* ---------- Station 2: threshold rule ---------- */
+(function(){
+  const cv=$('#c2'),sl=$('#t2'),out=$('#t2v'),rd=$('#r2');const r=rng(11);
+  const sub=DATA.map((d,i)=>({pl:d.f[2],pw:d.f[3],y:d.y,j:(r()-.5)*.55})).filter(d=>d.y>0);
+  const errs=t=>sub.filter(d=>(d.pl<t?1:2)!==d.y).length;
+  let best={e:999,t:0};for(let t=3;t<=6.5001;t+=.05){const e=errs(t);if(e<best.e)best={e,t};}
+  let knnErr=0;sub.forEach((d,i)=>{const seq=sub.map((o,j)=>({y:o.y,d:j===i?1e9:Math.hypot(o.pl-d.pl,o.pw-d.pw)})).sort((a,b)=>a.d-b.d).map(o=>o.y);if(vote(seq,5).pred!==d.y)knnErr++;});
+  const s=stage(cv,draw);
+  function draw(){clear(s);const c=s.ctx;const t=+sl.value;const F=frame(s,[2.8,7.2],[0,2],{l:20,r:14,t:14,b:40});
+    c.fillStyle=rgba(PAL.c[1],.09);c.fillRect(F.pad.l,F.pad.t,F.sx(t)-F.pad.l,F.ph);
+    c.fillStyle=rgba(PAL.c[2],.09);c.fillRect(F.sx(t),F.pad.t,F.pad.l+F.pw-F.sx(t),F.ph);
+    axes(s,F,'petal length (cm)',null,{noY:true});
+    c.font='500 12px Inter, system-ui, sans-serif';c.textAlign='left';c.textBaseline='middle';
+    c.fillStyle=PAL.c[1];c.fillText('versicolor',F.pad.l+6,F.sy(1.82));c.fillStyle=PAL.c[2];c.fillText('virginica',F.pad.l+6,F.sy(.18));
+    sub.forEach(d=>{const x=F.sx(d.pl),y=F.sy((d.y===1?1.35:.65)+d.j);const wrong=(d.pl<t?1:2)!==d.y;dot(c,x,y,4.2,rgba(PAL.c[d.y],.85));if(wrong)dot(c,x,y,7.5,null,PAL.bad,1.8);});
+    const tx=F.sx(t);c.strokeStyle=PAL.fg;c.lineWidth=2.5;c.beginPath();c.moveTo(tx,F.pad.t);c.lineTo(tx,F.pad.t+F.ph);c.stroke();
+    c.fillStyle=PAL.fg;c.font='11px "JetBrains Mono", monospace';c.textAlign='center';c.textBaseline='top';
+    const e=errs(t);out.textContent=t.toFixed(2);
+    rd.innerHTML='Your rule makes <b>'+e+'</b> mistakes out of 100 flowers (circled in red).<br>The best possible single threshold ('+best.t.toFixed(2)+' cm) still makes <b>'+best.e+'</b> mistakes.<br>Learning from examples instead (KNN, K = 5, using petal length <i>and</i> width, honest leave-one-out test): <b>'+knnErr+'</b> mistakes.';}
+  sl.addEventListener('input',draw);draw();
+})();
+
+/* ---------- Station 3: flower ---------- */
+(function(){
+  const NS='http://www.w3.org/2000/svg';
+  const MEAN=[0,1,2].map(c=>[0,1,2,3].map(f=>CLASS_IDS[c].reduce((s,i)=>s+DATA[i].f[f],0)/50));
+  const K=24;let sp=0,cur=MEAN[0].slice(),sel=null,tw=null;
+  const gS=$('#fl-sepals'),gP=$('#fl-petals'),gM=$('#fl-measure');
+  const sep=[180,300,60].map(a=>mk(gS,a,'sepal')),pet=[0,120,240].map(a=>mk(gP,a,'petal'));
+  function mk(g,a,part){const e=document.createElementNS(NS,'ellipse');e.setAttribute('class','part');e.setAttribute('transform','rotate('+a+')');e.dataset.part=part;
+    e.addEventListener('pointerenter',()=>select(part));e.addEventListener('click',()=>select(part));g.appendChild(e);return e;}
+  function render(){const col=PAL.c[sp];
+    sep.forEach(e=>{e.setAttribute('rx',cur[1]/2*K);e.setAttribute('ry',cur[0]/2*K);e.setAttribute('cy',-cur[0]/2*K);e.setAttribute('fill',rgba(col,.28));e.setAttribute('stroke',col);e.setAttribute('stroke-width',sel==='sepal'?3:1.5);});
+    pet.forEach(e=>{e.setAttribute('rx',Math.max(2,cur[3]/2*K));e.setAttribute('ry',cur[2]/2*K);e.setAttribute('cy',-cur[2]/2*K);e.setAttribute('fill',rgba(col,.8));e.setAttribute('stroke',PAL.fg);e.setAttribute('stroke-width',sel==='petal'?2.5:.8);});
+    $('#fl-center').setAttribute('fill',PAL.c[1]);
+    gM.innerHTML='';
+    if(sel){const isS=sel==='sepal';const a=isS?180:0,L=(isS?cur[0]:cur[2])*K,W=(isS?cur[1]:cur[3])*K;
+      const g=document.createElementNS(NS,'g');g.setAttribute('transform','rotate('+a+')');g.setAttribute('pointer-events','none');
+      g.innerHTML='<line x1="'+(-W/2-14)+'" y1="0" x2="'+(-W/2-14)+'" y2="'+(-L)+'" stroke="'+PAL.fg+'" stroke-width="1.6" stroke-dasharray="4 3"/>'+
+        '<line x1="'+(-W/2)+'" y1="'+(-L/2)+'" x2="'+(W/2)+'" y2="'+(-L/2)+'" stroke="'+PAL.fg+'" stroke-width="1.6" stroke-dasharray="4 3"/>';
+      gM.appendChild(g);}
+    const rows=[['sepal length',0,'sepal'],['sepal width',1,'sepal'],['petal length',2,'petal'],['petal width',3,'petal']];
+    $('#mt3 tbody').innerHTML=rows.map(r=>'<tr class="'+(sel===r[2]?'hl':'')+'"><td>'+r[0]+'</td><td class="num">'+MEAN[sp][r[1]].toFixed(2)+'</td></tr>').join('');}
+  function select(part){sel=part;const m=MEAN[sp];
+    $('#r3').innerHTML=part==='sepal'?'<b>Sepal</b>: an outer part that protects the bud (an iris “fall”). Average <i>'+NAMES[sp]+'</i> sepal: '+m[0].toFixed(2)+' cm long, '+m[1].toFixed(2)+' cm wide. The dashed lines show what is measured.':'<b>Petal</b>: an inner, upright part (an iris “standard”). Average <i>'+NAMES[sp]+'</i> petal: '+m[2].toFixed(2)+' cm long, '+m[3].toFixed(2)+' cm wide.'+(sp===0?' Look how tiny setosa petals are: that is why setosa is so easy to recognise.':'');
+    render();}
+  function setSp(n){sp=n;const from=cur.slice(),to=MEAN[n];tw&&tw.cancel();tw=tween(700,p=>{cur=from.map((v,i)=>v+(to[i]-v)*p);render();});
+    $$('#ctl3 .btn').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.sp===n)));if(sel)select(sel);}
+  $$('#ctl3 .btn').forEach(b=>b.addEventListener('click',()=>setSp(+b.dataset.sp)));
+  THEME_CBS.push(render);render();
+})();
+
+/* ---------- Station 4: table → dot ---------- */
+(function(){
+  const ROWS=[0,24,50,77,100,131];const cv=$('#c4');const shown=new Map();let allP=0;const XR=[0.5,7.5],YR=[-0.1,2.8];
+  $('#t4').innerHTML='<thead><tr class="grp"><th></th><th colspan="4" class="gx">features (X)</th><th class="gy">label (y)</th></tr>'+
+    '<tr><th class="lbl">#</th><th>sepal L</th><th>sepal W</th><th>petal L</th><th>petal W</th><th class="lbl">species</th></tr></thead><tbody>'+
+    ROWS.map(i=>{const d=DATA[i];return '<tr data-i="'+i+'" tabindex="0"><td class="lbl mono">'+(i+1)+'</td>'+d.f.map(v=>'<td>'+v.toFixed(1)+'</td>').join('')+'<td class="lbl">'+dotHTML(d.y)+' '+NAMES[d.y]+'</td></tr>';}).join('')+'</tbody>';
+  const s=stage(cv,draw);
+  function draw(){clear(s);const c=s.ctx;const F=frame(s,XR,YR);axes(s,F,'petal length (cm)','petal width (cm)');
+    if(allP>0)DATA.forEach((d,i)=>{if(!shown.has(i))dot(c,F.sx(d.f[2]),F.sy(d.f[3]),3.4*allP,rgba(PAL.c[d.y],.5*allP));});
+    shown.forEach((p,i)=>{const d=DATA[i];const x=F.sx(d.f[2]),y=F.sy(d.f[3]);
+      c.save();c.strokeStyle=PAL.c[d.y];c.setLineDash([3,3]);c.lineWidth=1.2;c.beginPath();
+      const bx=F.pad.l,by=F.pad.t+F.ph;c.moveTo(x,by);c.lineTo(x,by+(y-by)*Math.min(1,p*1.6));c.moveTo(bx,y);c.lineTo(bx+(x-bx)*Math.min(1,p*1.6),y);c.stroke();c.restore();
+      const q=Math.max(0,(p-.5)*2);if(q>0){dot(c,x,y,6*q,PAL.c[d.y],PAL.fg,1.5);c.fillStyle=PAL.fg;c.font='11px "JetBrains Mono", monospace';c.textAlign='left';c.textBaseline='bottom';c.fillText('#'+(i+1),x+8,y-4);}});}
+  function add(i){const d=DATA[i];$$('#t4 tbody tr').forEach(tr=>{if(+tr.dataset.i===i)tr.classList.add('shown');});
+    $('#r4').innerHTML='Flower #'+(i+1)+' → feature vector <b>x = ['+d.f.map(v=>v.toFixed(1)).join(', ')+']</b>, label <b>y = '+NAMES[d.y]+'</b> ('+d.y+').<br>On the graph we use two of its features: (petal length '+d.f[2].toFixed(1)+', petal width '+d.f[3].toFixed(1)+').';
+    if(shown.has(i)&&shown.get(i)>=1)return;shown.set(i,0);tween(900,p=>{shown.set(i,p);draw();});}
+  $$('#t4 tbody tr').forEach(tr=>{tr.addEventListener('click',()=>add(+tr.dataset.i));tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();add(+tr.dataset.i);}});});
+  $('#all4').addEventListener('click',()=>{tween(1200,p=>{allP=p;draw();});$('#r4').innerHTML='All 150 flowers are now dots. Notice the three clumps: that is the <b>pattern</b> KNN will use.';});
+  $('#reset4').addEventListener('click',()=>{shown.clear();allP=0;$$('#t4 tbody tr').forEach(tr=>tr.classList.remove('shown'));$('#r4').textContent='Click a row in the table.';draw();});
+  shown.set(0,1);shown.set(50,1);shown.set(100,1);$$('#t4 tbody tr').forEach(tr=>{if([0,50,100].includes(+tr.dataset.i))tr.classList.add('shown');});
+  $('#r4').innerHTML='Three rows are already plotted (one per species). Click another row to plot it.';
+  draw();
+})();
+
+/* ---------- Station 5: feature space ---------- */
+(function(){
+  const cv=$('#c5'),fx=$('#fx5'),fy=$('#fy5');
+  FEAT.forEach((f,i)=>{fx.add(new Option(f+' (cm)',i));fy.add(new Option(f+' (cm)',i));});fx.value='2';fy.value='3';
+  const RNG=[0,1,2,3].map(f=>{const v=DATA.map(d=>d.f[f]);const lo=Math.min(...v),hi=Math.max(...v),p=(hi-lo)*.07;return[lo-p,hi+p];});
+  let ax=[2,3],old=null,P=1;const s=stage(cv,draw);
+  function posAll(a){const F=frame(s,RNG[a[0]],RNG[a[1]]);return DATA.map(d=>[F.sx(d.f[a[0]]),F.sy(d.f[a[1]])]);}
+  function draw(){clear(s);const c=s.ctx;const F=frame(s,RNG[ax[0]],RNG[ax[1]]);axes(s,F,FEAT[ax[0]]+' (cm)',FEAT[ax[1]]+' (cm)');
+    const to=posAll(ax),from=old?posAll(old):to;
+    DATA.forEach((d,i)=>{const x=from[i][0]+(to[i][0]-from[i][0])*P,y=from[i][1]+(to[i][1]-from[i][1])*P;dot(c,x,y,4,rgba(PAL.c[d.y],.75),PAL.c[d.y],1);});}
+  function score(){const a=ax;let ok=0;DATA.forEach((d,i)=>{const seq=DATA.map((o,j)=>({y:o.y,d:j===i?1e9:Math.hypot(o.f[a[0]]-d.f[a[0]],o.f[a[1]]-d.f[a[1]])})).sort((p,q)=>p.d-q.d).map(o=>o.y);if(vote(seq,5).pred===d.y)ok++;});
+    $('#r5').innerHTML='Using only <b>'+FEAT[a[0]]+'</b> and <b>'+FEAT[a[1]]+'</b>, KNN (K = 5) classifies <b>'+ok+' of 150</b> flowers correctly ('+pct(ok/150)+') in an honest leave-one-out test.'+(a[0]===a[1]?'<br>Both axes show the same feature, so the points fall on a diagonal line. That is really only one feature.':'');}
+  function change(){old=ax;ax=[+fx.value,+fy.value];P=0;tween(800,p=>{P=p;draw();},()=>{old=null;P=1;draw();});score();}
+  fx.addEventListener('change',change);fy.addEventListener('change',change);draw();score();
+})();
+
+/* ---------- Station 6: distance ---------- */
+(function(){
+  const cv=$('#c6');let A={x:2,y:1},B={x:6,y:4},drag=null;const s=stage(cv,draw);
+  function F(){const pad={l:34,r:14,t:14,b:30};const pw=s.w-pad.l-pad.r,ph=s.h-pad.t-pad.b;const span=10;const yspan=span*ph/pw;return frame(s,[0,span],[0,yspan],pad);}
+  function draw(){clear(s);const c=s.ctx;const f=F();const ym=Math.floor(f.yr[1]*2)/2;A.y=Math.min(A.y,ym);B.y=Math.min(B.y,ym);axes(s,f,null,null,{xstep:1,ystep:1});
+    const ax=f.sx(A.x),ay=f.sy(A.y),bx=f.sx(B.x),by=f.sy(B.y);
+    c.save();c.strokeStyle=PAL.c[1];c.lineWidth=3;c.setLineDash([7,5]);c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,ay);c.lineTo(bx,by);c.stroke();c.restore();
+    c.save();c.strokeStyle=PAL.accent;c.lineWidth=3.5;c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();c.restore();
+    const sq=8,sxn=Math.sign(ax-bx)||1,syn=Math.sign(by-ay)||1;c.strokeStyle=PAL.muted;c.lineWidth=1;c.strokeRect(bx+(sxn>0?0:-sq),ay+(syn>0?0:-sq),sq,sq);
+    c.fillStyle=PAL.fg;c.font='12px "JetBrains Mono", monospace';c.textAlign='center';c.textBaseline=ay<by?'bottom':'top';
+    const dx=Math.abs(B.x-A.x),dy=Math.abs(B.y-A.y);
+    c.fillText('Δx = '+dx.toFixed(1),(ax+bx)/2,ay+(ay<by?-6:6));c.textAlign=bx>ax?'left':'right';c.textBaseline='middle';c.fillText('Δy = '+dy.toFixed(1),bx+(bx>ax?8:-8),(ay+by)/2);
+    [[A,'A'],[B,'B']].forEach(([p,l])=>{const x=f.sx(p.x),y=f.sy(p.y);dot(c,x,y,11,PAL.fg,PAL.plot,2);c.fillStyle=PAL.plot;c.font='700 12px Inter, sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(l,x,y+.5);});
+    const e=Math.hypot(dx,dy);
+    $('#r6').innerHTML='A = ('+f1(A.x)+', '+f1(A.y)+')  B = ('+f1(B.x)+', '+f1(B.y)+')<br>Euclidean = √(Δx² + Δy²) = √('+f1(dx)+'² + '+f1(dy)+'²) = √'+f2(dx*dx+dy*dy)+' = <b>'+f2(e)+'</b><br>Manhattan = |Δx| + |Δy| = '+f1(dx)+' + '+f1(dy)+' = <b>'+f1(dx+dy)+'</b>';}
+  const a=DATA[0].f,b=DATA[50].f;const sqs=a.map((v,i)=>(v-b[i])**2);
+  $('#r6b').innerHTML='<b>The same idea in 4-D</b>, with real flowers #1 (setosa) and #51 (versicolor):<br>√(('+a[0]+'−'+b[0]+')² + ('+a[1]+'−'+b[1]+')² + ('+a[2]+'−'+b[2]+')² + ('+a[3]+'−'+b[3]+')²) = √('+sqs.map(f2).join(' + ')+') = <b>'+f2(Math.sqrt(sqs.reduce((p,q)=>p+q,0)))+' cm</b>';
+  function snap(v,max){return Math.max(0,Math.min(max,Math.round(v*2)/2));}
+  cv.addEventListener('pointerdown',e=>{const p=canvasXY(cv,e),f=F();const dA=Math.hypot(p.x-f.sx(A.x),p.y-f.sy(A.y)),dB=Math.hypot(p.x-f.sx(B.x),p.y-f.sy(B.y));
+    drag=dA<dB?A:B;if(Math.min(dA,dB)>40){drag.x=snap(f.ix(p.x),10);drag.y=snap(f.iy(p.y),f.yr[1]);draw();}cv.setPointerCapture(e.pointerId);});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;const p=canvasXY(cv,e),f=F();drag.x=snap(f.ix(p.x),10);drag.y=snap(f.iy(p.y),Math.floor(f.yr[1]*2)/2);draw();});
+  const end=()=>{drag=null;};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+  $('#rand6').addEventListener('click',()=>{const f=F(),ym=Math.floor(f.yr[1]);const r=Math.random;A={x:Math.round(r()*20)/2,y:Math.round(r()*ym*2)/2};B={x:Math.round(r()*20)/2,y:Math.round(r()*ym*2)/2};draw();});
+  draw();
+})();
+
+/* ---------- Station 7: KNN core ---------- */
+(function(){
+  const cv=$('#c7'),kIn=$('#k7');const XR=[0.5,7.5],YR=[-0.1,2.8];
+  let q={x:4.9,y:1.6},k=5,order=[],st={lines:0,r:0},tw=null;const s=stage(cv,draw);
+  function compute(){order=DATA.map((d,i)=>({i,d:Math.hypot(d.f[2]-q.x,d.f[3]-q.y)})).sort((a,b)=>a.d-b.d||a.i-b.i);}
+  function inside(){const set=new Set();for(let j=0;j<k;j++){if(order[j].d<=st.r+1e-9)set.add(order[j].i);}return set;}
+  function draw(){clear(s);const c=s.ctx;const F=frame(s,XR,YR);axes(s,F,'petal length (cm)','petal width (cm)');
+    const kx=F.pw/(XR[1]-XR[0]),ky=F.ph/(YR[1]-YR[0]);const qx=F.sx(q.x),qy=F.sy(q.y);
+    if(st.lines>0){c.save();c.globalAlpha=st.lines*.3;c.strokeStyle=PAL.muted;c.lineWidth=.7;c.beginPath();DATA.forEach(d=>{c.moveTo(qx,qy);c.lineTo(F.sx(d.f[2]),F.sy(d.f[3]));});c.stroke();c.restore();}
+    if(st.r>0){c.save();c.beginPath();c.ellipse(qx,qy,Math.max(.5,st.r*kx),Math.max(.5,st.r*ky),0,0,Math.PI*2);c.fillStyle=rgba(PAL.accent,.08);c.fill();c.setLineDash([6,4]);c.strokeStyle=PAL.accent;c.lineWidth=1.6;c.stroke();c.restore();}
+    const ins=inside();
+    DATA.forEach((d,i)=>{if(ins.has(i))return;dot(c,F.sx(d.f[2]),F.sy(d.f[3]),3.6,rgba(PAL.c[d.y],.5));});
+    ins.forEach(i=>{const d=DATA[i];const x=F.sx(d.f[2]),y=F.sy(d.f[3]);c.save();c.strokeStyle=PAL.c[d.y];c.lineWidth=1.4;c.beginPath();c.moveTo(qx,qy);c.lineTo(x,y);c.stroke();c.restore();dot(c,x,y,5.5,PAL.c[d.y],PAL.fg,1.5);});
+    query(c,qx,qy);}
+  function setStep(n){$$('#steps7 li').forEach((li,j)=>{li.classList.toggle('on',j===n-1);li.classList.toggle('done',j<n-1||n===5);});}
+  function votes(final){const ins=inside();const v=[0,0,0];ins.forEach(i=>v[DATA[i].y]++);
+    $('#votes7').innerHTML=[0,1,2].map(c=>'<div class="vrow"><span>'+dotHTML(c)+' '+NAMES[c]+'</span><span class="vbar"><i style="width:'+(v[c]/k*100)+'%;background:var(--c'+c+')"></i></span><span class="mono">'+v[c]+'</span></div>').join('');
+    if(final){const res=vote(order.map(o=>DATA[o.i].y),k);const m=Math.max(...res.votes);const tie=res.votes.filter(x=>x===m).length>1;
+      $('#pred7').innerHTML='Prediction: <span style="color:var(--c'+res.pred+')">'+NAMES[res.pred]+'</span> <span class="note mono">('+res.votes[res.pred]+' of '+k+' votes'+(tie?', tie broken by the closest neighbour':'')+')</span>';
+      $('#nb7').innerHTML='<div><b style="color:var(--fg)">Nearest neighbours</b></div>'+order.slice(0,Math.min(k,8)).map((o,j)=>'<div>#'+(j+1)+' '+dotHTML(DATA[o.i].y)+' '+NAMES[DATA[o.i].y]+' · distance '+o.d.toFixed(3)+' cm</div>').join('')+(k>8?'<div>… and '+(k-8)+' more</div>':'');}
+    else{$('#pred7').textContent='';}}
+  function run(full){compute();tw&&tw.cancel();const R=order[k-1].d,r0=full?0:st.r;
+    tw=tween(full?2600:500,p=>{if(full){st.lines=p<.3?Math.sin(p/.3*Math.PI):0;st.r=R*Math.min(1,Math.max(0,(p-.3)/.5));setStep(p<.3?1:p<.8?2:3);}else{st.r=r0+(R-r0)*p;}draw();votes(false);},
+      ()=>{st.r=R;st.lines=0;draw();votes(true);setStep(5);});}
+  cv.addEventListener('pointerdown',e=>{const p=canvasXY(cv,e),F=frame(s,XR,YR);q={x:Math.max(XR[0],Math.min(XR[1],F.ix(p.x))),y:Math.max(YR[0],Math.min(YR[1],F.iy(p.y)))};run(true);});
+  cv.addEventListener('keydown',e=>{const m={ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.05],ArrowDown:[0,-.05]}[e.key];if(!m)return;e.preventDefault();q={x:Math.max(XR[0],Math.min(XR[1],q.x+m[0])),y:Math.max(YR[0],Math.min(YR[1],q.y+m[1]))};compute();st.r=order[k-1].d;draw();votes(true);});
+  kIn.addEventListener('input',()=>{k=+kIn.value;$('#k7v').textContent=k;run(false);});
+  $('#replay7').addEventListener('click',()=>run(true));
+  compute();st.r=order[k-1].d;draw();votes(true);setStep(5);
+})();
+
+/* ---------- Station 8: choosing K ---------- */
+(function(){
+  const XR=[0.5,7.5],YR=[-0.2,2.9],GX=112,GY=56,KMAX=149;
+  const P=DATA.map(d=>[d.f[2],d.f[3]]);const Y=DATA.map(d=>d.y);
+  const loo=[],tr=[];
+  for(let i=0;i<N;i++){const dd=P.map(p=>Math.hypot(p[0]-P[i][0],p[1]-P[i][1]));const o=[];for(let j=0;j<N;j++)if(j!==i)o.push(j);o.sort((a,b)=>dd[a]-dd[b]||a-b);const seq=o.map(j=>Y[j]);loo.push(seq);tr.push([Y[i]].concat(seq));}
+  const looAcc=new Float64Array(KMAX+1),trAcc=new Float64Array(KMAX+1);
+  for(let i=0;i<N;i++){[[loo[i],looAcc],[tr[i],trAcc]].forEach(([seq,arr])=>{const v=[0,0,0];for(let K=1;K<=KMAX;K++){v[seq[K-1]]++;const m=Math.max(v[0],v[1],v[2]);let pr=seq[0];for(let t=0;t<K;t++){if(v[seq[t]]===m){pr=seq[t];break;}}if(pr===Y[i])arr[K]++;}});}
+  for(let K=1;K<=KMAX;K++){looAcc[K]/=N;trAcc[K]/=N;}
+  let bestLoo=0;for(let K=1;K<=KMAX;K++)bestLoo=Math.max(bestLoo,looAcc[K]);
+  let cells=null;
+  function build(){cells=new Uint8Array(GX*GY*N);const idx=new Array(N),dd=new Float64Array(N);
+    for(let gy=0;gy<GY;gy++)for(let gx=0;gx<GX;gx++){const x=XR[0]+(gx+.5)/GX*(XR[1]-XR[0]),y=YR[0]+(gy+.5)/GY*(YR[1]-YR[0]);
+      for(let j=0;j<N;j++){dd[j]=Math.hypot(P[j][0]-x,P[j][1]-y);idx[j]=j;}idx.sort((a,b)=>dd[a]-dd[b]);const base=(gy*GX+gx)*N;for(let j=0;j<N;j++)cells[base+j]=Y[idx[j]];}}
+  let K=5;const kIn=$('#k8');
+  const s=stage($('#c8'),draw),s2=stage($('#c8b'),drawChart);
+  function draw(){clear(s);const c=s.ctx;const F=frame(s,XR,YR);
+    if(!cells)build();
+    const v=[0,0,0];
+    for(let gy=0;gy<GY;gy++)for(let gx=0;gx<GX;gx++){const base=(gy*GX+gx)*N;v[0]=v[1]=v[2]=0;for(let t=0;t<K;t++)v[cells[base+t]]++;const m=Math.max(v[0],v[1],v[2]);let pr=cells[base];for(let t=0;t<K;t++){if(v[cells[base+t]]===m){pr=cells[base+t];break;}}
+      const x0=Math.floor(F.sx(XR[0]+gx/GX*(XR[1]-XR[0]))),x1=Math.ceil(F.sx(XR[0]+(gx+1)/GX*(XR[1]-XR[0]))),y0=Math.floor(F.sy(YR[0]+(gy+1)/GY*(YR[1]-YR[0]))),y1=Math.ceil(F.sy(YR[0]+gy/GY*(YR[1]-YR[0])));
+      c.fillStyle=rgba(PAL.c[pr],.22);c.fillRect(x0,y0,x1-x0,y1-y0);}
+    axes(s,F,'petal length (cm)','petal width (cm)');
+    let wrong=0;
+    DATA.forEach((d,i)=>{const x=F.sx(P[i][0]),y=F.sy(P[i][1]);const ok=vote(loo[i],K).pred===Y[i];dot(c,x,y,3.8,PAL.c[d.y],PAL.plot,1);if(!ok){wrong++;cross(c,x,y,5);}});
+    $('#k8v').textContent=K;
+    const zone=$('#zone8');
+    if(K<=2){zone.className='pill bad';zone.textContent='Overfitting risk: jagged, noisy borders';}
+    else if(looAcc[K]<bestLoo-.04){zone.className='pill bad';zone.textContent='Underfitting: too smooth, majority wins';}
+    else{zone.className='pill good';zone.textContent='Sensible range';}
+    $('#r8').innerHTML='K = <b>'+K+'</b> · training accuracy (flower can see itself) <b>'+pct(trAcc[K])+'</b> · honest leave-one-out accuracy <b>'+pct(looAcc[K])+'</b> · '+wrong+' mistakes (✕)'+
+      (K===1?'<br>At K = 1, each flower’s nearest neighbour is itself, so training accuracy is a perfect 100%. That score is memorisation, not learning.':'')+
+      (K>=100?'<br>With K this large, nearly half the votes come from other species, so honest accuracy collapses. The model has stopped listening to the local pattern.':'');}
+  function drawChart(){clear(s2);const c=s2.ctx;const F=frame(s2,[1,KMAX],[0,1],{l:50,r:14,t:12,b:40});axes(s2,F,'K (number of neighbours)','accuracy',{ystep:.25,yfmt:v=>Math.round(v*100)+'%'});
+    [[trAcc,PAL.muted,[5,4]],[looAcc,PAL.accent,[]]].forEach(([arr,col,dash])=>{c.save();c.strokeStyle=col;c.lineWidth=2;c.setLineDash(dash);c.beginPath();for(let k=1;k<=KMAX;k++){const x=F.sx(k),y=F.sy(arr[k]);k===1?c.moveTo(x,y):c.lineTo(x,y);}c.stroke();c.restore();});
+    const x=F.sx(K);c.save();c.strokeStyle=PAL.fg;c.setLineDash([2,3]);c.beginPath();c.moveTo(x,F.pad.t);c.lineTo(x,F.pad.t+F.ph);c.stroke();c.restore();
+    dot(c,x,F.sy(looAcc[K]),5,PAL.accent,PAL.plot,2);dot(c,x,F.sy(trAcc[K]),4,PAL.muted,PAL.plot,2);}
+  function set(k){K=Math.max(1,Math.min(KMAX,k));kIn.value=K;draw();drawChart();}
+  kIn.addEventListener('input',()=>set(+kIn.value));
+  $$('#s8 [data-k]').forEach(b=>b.addEventListener('click',()=>{const from=K,to=+b.dataset.k;tween(Math.min(900,Math.abs(to-from)*12),p=>set(Math.round(from+(to-from)*p)));}));
+  draw();drawChart();
+})();
+
+/* ---------- Station 9: scaling ---------- */
+(function(){
+  const cv=$('#c9');const Q=[5.0,1.5];const K9=7;
+  const pl=DATA.map(d=>d.f[2]),pw=DATA.map(d=>d.f[3]);
+  const mean=a=>a.reduce((p,q)=>p+q,0)/a.length,sd=a=>{const m=mean(a);return Math.sqrt(a.reduce((p,q)=>p+(q-m)**2,0)/a.length);};
+  const MU=[mean(pl),mean(pw)],SD=[sd(pl),sd(pw)];
+  const MODES={mm:{t:(a,b)=>[a,b*10],xl:'petal length (cm)',yl:'petal width (mm)'},cm:{t:(a,b)=>[a,b],xl:'petal length (cm)',yl:'petal width (cm)'},z:{t:(a,b)=>[(a-MU[0])/SD[0],(b-MU[1])/SD[1]],xl:'petal length (z-score)',yl:'petal width (z-score)'}};
+  let mode='cm',from=null,P=1;const s=stage(cv,draw);
+  function info(m){const T=MODES[m].t;const pts=DATA.map(d=>T(d.f[2],d.f[3]));const q=T(Q[0],Q[1]);
+    const o=pts.map((p,i)=>({i,d:Math.hypot(p[0]-q[0],p[1]-q[1])})).sort((a,b)=>a.d-b.d||a.i-b.i);
+    let x0=Math.min(q[0],...pts.map(p=>p[0])),x1=Math.max(q[0],...pts.map(p=>p[0])),y0=Math.min(q[1],...pts.map(p=>p[1])),y1=Math.max(q[1],...pts.map(p=>p[1]));
+    const pad={l:50,r:14,t:14,b:42};const pw_=s.w-pad.l-pad.r,ph=s.h-pad.t-pad.b;const xs=(x1-x0)*1.1,ys=(y1-y0)*1.1;const sc=Math.min(pw_/xs,ph/ys);
+    const cx=(x0+x1)/2,cy=(y0+y1)/2;const X=v=>pad.l+pw_/2+(v-cx)*sc,Y=v=>pad.t+ph/2-(v-cy)*sc;
+    return{pts:pts.map(p=>[X(p[0]),Y(p[1])]),q:[X(q[0]),Y(q[1])],nb:o.slice(0,K9).map(o=>o.i),r:o[K9-1].d*sc,sc,X,Y,pad,pw:pw_,ph,
+      xr:[cx-pw_/2/sc,cx+pw_/2/sc],yr:[cy-ph/2/sc,cy+ph/2/sc],m};}
+  function grid(I){const c=s.ctx;const step=niceStep(Math.max(I.xr[1]-I.xr[0],I.yr[1]-I.yr[0]),Math.max(4,Math.floor(Math.max(I.pw,I.ph)/60)));
+    c.save();c.strokeStyle=PAL.grid;c.fillStyle=PAL.muted;c.lineWidth=1;c.font='11px "JetBrains Mono", monospace';
+    c.textAlign='center';c.textBaseline='top';for(let i=Math.ceil(I.xr[0]/step);i*step<=I.xr[1];i++){const x=Math.round(I.X(i*step))+.5;c.beginPath();c.moveTo(x,I.pad.t);c.lineTo(x,I.pad.t+I.ph);c.stroke();c.fillText(fmt(i*step),x,I.pad.t+I.ph+6);}
+    c.textAlign='right';c.textBaseline='middle';for(let i=Math.ceil(I.yr[0]/step);i*step<=I.yr[1];i++){const y=Math.round(I.Y(i*step))+.5;c.beginPath();c.moveTo(I.pad.l,y);c.lineTo(I.pad.l+I.pw,y);c.stroke();c.fillText(fmt(i*step),I.pad.l-6,y);}
+    c.strokeStyle=PAL.line;c.strokeRect(I.pad.l+.5,I.pad.t+.5,I.pw,I.ph);
+    c.font='500 12px Inter, sans-serif';c.fillStyle=PAL.fg;c.textAlign='center';c.textBaseline='bottom';c.fillText(MODES[I.m].xl+'   ·   same scale on both axes',I.pad.l+I.pw/2,s.h-4);
+    c.save();c.translate(13,I.pad.t+I.ph/2);c.rotate(-Math.PI/2);c.textBaseline='middle';c.fillText(MODES[I.m].yl,0,0);c.restore();c.restore();}
+  function draw(){clear(s);const c=s.ctx;const to=info(mode),fr=from?info(from):to;grid(to);
+    const L=(a,b)=>a+(b-a)*P;const qx=L(fr.q[0],to.q[0]),qy=L(fr.q[1],to.q[1]),r=L(fr.r,to.r);
+    const nb=new Set((P>.6?to:fr).nb);
+    c.save();c.beginPath();c.arc(qx,qy,Math.max(1,r),0,Math.PI*2);c.fillStyle=rgba(PAL.accent,.08);c.fill();c.setLineDash([6,4]);c.strokeStyle=PAL.accent;c.lineWidth=1.6;c.stroke();c.restore();
+    DATA.forEach((d,i)=>{const x=L(fr.pts[i][0],to.pts[i][0]),y=L(fr.pts[i][1],to.pts[i][1]);const on=nb.has(i);dot(c,x,y,on?5.5:3.4,rgba(PAL.c[d.y],on?1:.5),on?PAL.fg:null,1.4);});
+    query(c,qx,qy);}
+  function readout(){const I=info(mode);const v=[0,0,0];I.nb.forEach(i=>v[DATA[i].y]++);const res=vote(I.nb.map(i=>DATA[i].y),K9);
+    const msg={mm:'Width is written in mm, so a 1 cm width difference counts as 10 while a 1 cm length difference counts as 1. The neighbourhood is decided almost only by width, and length is nearly ignored.',
+      cm:'Both features use cm, but they still have different spreads: length varies over about 6 cm, width over about 2.4 cm. Length gets a bit more say.',
+      z:'z = (x − mean) / std, with length mean '+f2(MU[0])+' and std '+f2(SD[0])+', width mean '+f2(MU[1])+' and std '+f2(SD[1])+'. Now both features have the same spread, so each gets an equal say.'}[mode];
+    $('#r9').innerHTML='Black flower: petal length '+Q[0]+' cm, width '+Q[1]+' cm. Its 7 nearest neighbours vote: '+[0,1,2].map(c=>dotHTML(c)+' '+v[c]).join('  ')+' → <b>'+NAMES[res.pred]+'</b><br>'+msg;}
+  function setMode(m){if(m===mode)return;from=mode;mode=m;P=0;tween(900,p=>{P=p;draw();},()=>{from=null;P=1;draw();});readout();$$('#ctl9 .btn').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));}
+  $$('#ctl9 .btn').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.m)));
+  draw();readout();
+})();
+
+/* ---------- Station 10 + 11: split, confusion matrix, CV ---------- */
+let SPLIT=null;const splitListeners=[];
+function makeSplit(seed,pc){const r=rng(seed);const test=[],train=[];CLASS_IDS.forEach(ids=>{const sh=shuffle(ids,r);const nt=Math.round(ids.length*pc/100);test.push(...sh.slice(0,nt));train.push(...sh.slice(nt));});
+  return{seed,pct:pc,train:shuffle(train,r),test:shuffle(test,r),perm:shuffle(DATA.map((_,i)=>i),r)};}
+SPLIT=makeSplit(42,20);
+(function(){
+  const cv=$('#c10');let from='split',to='split',P=1,tw=null;const s=stage(cv,draw);
+  function gridIn(ids,x,y,w,h){const n=ids.length;let cols=Math.max(1,Math.ceil(Math.sqrt(n*w/h)));let rows=Math.ceil(n/cols);while(rows*(w/cols)>h*1.02&&cols<n){cols++;rows=Math.ceil(n/cols);}
+    const cell=Math.min(w/cols,h/rows);const ox=x+(w-cols*cell)/2,oy=y+(h-rows*cell)/2;const pos={};ids.forEach((id,j)=>{pos[id]=[ox+(j%cols+.5)*cell,oy+(Math.floor(j/cols)+.5)*cell,cell];});return pos;}
+  function layout(m){const top=26,bot=8,h=s.h-top-bot;
+    if(m==='sorted')return gridIn(DATA.map((_,i)=>i),8,top,s.w-16,h);
+    if(m==='shuffled')return gridIn(SPLIT.perm,8,top,s.w-16,h);
+    const lw=s.w*.64;const a=gridIn(SPLIT.train,8,top,lw-16,h),b=gridIn(SPLIT.test,lw+14,top+6,s.w-lw-26,h-12);return Object.assign({},a,b);}
+  function draw(){clear(s);const c=s.ctx;const A=layout(from),B=layout(to);
+    if(to==='split'&&P>.5){const lw=s.w*.64;c.save();c.globalAlpha=(P-.5)*2;c.strokeStyle=PAL.accent;c.setLineDash([6,4]);c.lineWidth=1.5;c.strokeRect(lw+6,22,s.w-lw-12,s.h-28);
+      c.font='600 12px Inter, sans-serif';c.fillStyle=PAL.fg;c.textAlign='left';c.textBaseline='top';c.fillText('Training set · '+SPLIT.train.length,10,5);c.fillStyle=PAL.accent;c.fillText('🔒 Test set · '+SPLIT.test.length,lw+10,5);c.restore();}
+    else{c.font='600 12px Inter, sans-serif';c.fillStyle=PAL.fg;c.textAlign='left';c.textBaseline='top';c.fillText(to==='sorted'?'All 150 flowers, sorted by species':'Shuffled with random_state = '+SPLIT.seed,10,5);}
+    DATA.forEach((d,i)=>{const a=A[i],b=B[i];const x=a[0]+(b[0]-a[0])*P,y=a[1]+(b[1]-a[1])*P,r=Math.max(1.5,(a[2]+(b[2]-a[2])*P)*.36);dot(c,x,y,r,PAL.c[d.y]);});}
+  function go(m,dur,done){tw&&tw.cancel();from=to;to=m;P=0;tw=tween(dur,p=>{P=p;draw();},()=>{from=to;P=1;draw();done&&done();});}
+  function readout(){const cnt=ids=>[0,1,2].map(c=>ids.filter(i=>DATA[i].y===c).length);const a=cnt(SPLIT.train),b=cnt(SPLIT.test);
+    $('#r10').innerHTML='random_state = '+SPLIT.seed+', test_size = '+(SPLIT.pct/100)+'<br>Train: <b>'+SPLIT.train.length+'</b> flowers ('+a.map((n,c)=>dotHTML(c)+' '+n).join('  ')+')<br>Test:  <b>'+SPLIT.test.length+'</b> flowers ('+b.map((n,c)=>dotHTML(c)+' '+n).join('  ')+'): the same species mix, because the split is stratified.';}
+  $('#pct10').addEventListener('input',()=>{$('#pct10v').textContent=$('#pct10').value+'%';});
+  $('#go10').addEventListener('click',()=>{const seed=Math.max(0,Math.floor(+$('#seed10').value||0));SPLIT=makeSplit(seed,+$('#pct10').value);
+    go('sorted',to==='sorted'?0:600,()=>go('shuffled',800,()=>go('split',900,()=>{readout();splitListeners.forEach(f=>f());})));});
+  $('#sort10').addEventListener('click',()=>go('sorted',800));
+  draw();readout();
+})();
+(function(){
+  let K=5,run=null;const cm=$('#cm11');
+  function zfit(ids){const m=[0,1,2,3].map(f=>ids.reduce((s,i)=>s+DATA[i].f[f],0)/ids.length);const sd=[0,1,2,3].map(f=>Math.sqrt(ids.reduce((s,i)=>s+(DATA[i].f[f]-m[f])**2,0)/ids.length)||1);return x=>x.map((v,f)=>(v-m[f])/sd[f]);}
+  function predict(train,test,k){const z=zfit(train);const T=train.map(i=>z(DATA[i].f));return test.map(i=>{const q=z(DATA[i].f);const seq=T.map((t,j)=>({y:DATA[train[j]].y,d:euc(t,q)})).sort((a,b)=>a.d-b.d).map(o=>o.y);return{i,t:DATA[i].y,p:vote(seq,k).pred};});}
+  function table(M){cm.innerHTML='<tr><th></th><th colspan="3" style="text-align:center">predicted →</th></tr><tr><th class="rowh">true ↓</th>'+NAMES.map(n=>'<th>'+n+'</th>').join('')+'</tr>'+
+    [0,1,2].map(r=>'<tr><th class="rowh">'+dotHTML(r)+' '+NAMES[r]+'</th>'+[0,1,2].map(c=>'<td id="cm-'+r+'-'+c+'" class="'+(r===c?'diag':(M[r][c]>0?'err':''))+'">'+M[r][c]+'</td>').join('')+'</tr>').join('');}
+  function metrics(M){const tot=M.flat().reduce((a,b)=>a+b,0),ok=M[0][0]+M[1][1]+M[2][2];
+    let h='Accuracy = '+ok+' / '+tot+' = <b>'+pct(ok/tot)+'</b><br><br><b>class        precision  recall  F1</b><br>';
+    [0,1,2].forEach(c=>{const tp=M[c][c],pp=M[0][c]+M[1][c]+M[2][c],ap=M[c][0]+M[c][1]+M[c][2];const pr=pp?tp/pp:0,rc=ap?tp/ap:0,f=pr+rc?2*pr*rc/(pr+rc):0;h+=(NAMES[c]+'            ').slice(0,13)+f2(pr).padStart(9)+'  '+f2(rc).padStart(6)+'  '+f2(f).padStart(4)+'<br>';});
+    $('#r11').innerHTML=h.replace(/ /g,'&nbsp;').replace(/&nbsp;class/,' class').replace(/<b>(.*?)<\/b>/g,(m)=>m);}
+  function instant(){const R=predict(SPLIT.train,SPLIT.test,K);const M=[[0,0,0],[0,0,0],[0,0,0]];R.forEach(r=>M[r.t][r.p]++);table(M);metrics(M);
+    const wrong=R.filter(r=>r.t!==r.p).length;$('#cur11').innerHTML=wrong?wrong+' mistake'+(wrong>1?'s':'')+'. Look off the diagonal: which species got confused?':'No mistakes on this split. Try another random_state or a bigger test size in station 10.';}
+  function animate(){run&&clearInterval(run);const R=predict(SPLIT.train,SPLIT.test,K);const M=[[0,0,0],[0,0,0],[0,0,0]];table(M);$('#r11').innerHTML='Marking…';let j=0;
+    if(RM){instant();return;}
+    run=setInterval(()=>{if(j>=R.length){clearInterval(run);run=null;metrics(M);instant();return;}const r=R[j++];M[r.t][r.p]++;
+      const td=$('#cm-'+r.t+'-'+r.p);td.textContent=M[r.t][r.p];if(r.t!==r.p)td.classList.add('err');td.classList.add('flash');setTimeout(()=>td.classList.remove('flash'),180);
+      $('#cur11').innerHTML='Flower #'+(r.i+1)+' · true '+dotHTML(r.t)+' <b>'+NAMES[r.t]+'</b> → predicted '+dotHTML(r.p)+' <b>'+NAMES[r.p]+'</b> '+(r.t===r.p?'<span style="color:var(--good)">✓ correct</span>':'<span style="color:var(--bad)">✕ wrong</span>');},220);}
+  // CV
+  let folds=null;
+  function makeFolds(){const r=rng(SPLIT.seed+1);folds=[[],[],[],[],[]];CLASS_IDS.forEach(ids=>shuffle(ids,r).forEach((id,j)=>folds[j%5].push(id)));}
+  function foldsHTML(scores,active){$('#folds11').innerHTML=folds.map((f,j)=>'<div class="fold'+(j===active?' test':'')+'"><div class="fl"><span>fold '+(j+1)+'</span><span>'+(j===active?'TEST':active>=0?'train':'')+'</span></div><div class="sq">'+f.map(i=>'<i style="background:var(--c'+DATA[i].y+')"></i>').join('')+'</div><div class="fs">'+(scores[j]!=null?pct(scores[j]):'')+'</div></div>').join('');}
+  function cvScores(){return folds.map((f,j)=>{const train=folds.filter((_,t)=>t!==j).flat();const R=predict(train,f,K);return R.filter(r=>r.t===r.p).length/R.length;});}
+  function cvSummary(sc){const m=sc.reduce((a,b)=>a+b,0)/sc.length,sd=Math.sqrt(sc.reduce((a,b)=>a+(b-m)**2,0)/sc.length);$('#cvr11').innerHTML='5-fold CV accuracy = <b>'+pct(m)+'</b> ± '+pct(sd)+' (K = '+K+')';}
+  let cvt=null;
+  function cvAnimate(){cvt&&clearTimeout(cvt);makeFolds();const sc=cvScores();const shown=[null,null,null,null,null];let j=0;$('#cvr11').textContent='Running…';
+    const stepf=()=>{if(j>=5){foldsHTML(shown,-1);cvSummary(sc);return;}foldsHTML(shown,j);cvt=setTimeout(()=>{shown[j]=sc[j];foldsHTML(shown,j);j++;cvt=setTimeout(stepf,350);},500);};
+    if(RM){foldsHTML(sc,-1);cvSummary(sc);return;}stepf();}
+  function cvInstant(){makeFolds();const sc=cvScores();foldsHTML(sc,-1);cvSummary(sc);}
+  $('#k11').addEventListener('input',()=>{K=+$('#k11').value;$('#k11v').textContent=K;run&&clearInterval(run);run=null;instant();cvInstant();});
+  $('#go11').addEventListener('click',animate);$('#cv11').addEventListener('click',cvAnimate);
+  splitListeners.push(()=>{run&&clearInterval(run);run=null;instant();cvInstant();});
+  instant();cvInstant();
+})();
+
+/* ---------- Station 12: pipeline ---------- */
+(function(){
+  const ST=[
+    ['Collect','Step 1','Stations 3–4','Load 150 labelled flowers: 4 features (X) and 1 label (y).',"iris = load_iris(as_frame=True)\nX, y = iris.data, iris.target"],
+    ['Explore','Step 2','Station 5','Look before modelling: which features separate the species?',"sns.pairplot(df, hue='species')\ndf.describe()"],
+    ['Split','Step 3','Station 10','Lock away 20% as an unseen exam. Stratify to keep the species mix.',"X_train, X_test, y_train, y_test = train_test_split(\n    X, y, test_size=0.2, stratify=y, random_state=42)"],
+    ['Scale','Step 4','Station 9','Put all features on the same ruler. Fit on the training set ONLY.',"scaler = StandardScaler().fit(X_train)\nX_train_s = scaler.transform(X_train)"],
+    ['Train','Step 5','Stations 6–7','KNN “training” = storing the examples.',"knn = KNeighborsClassifier(n_neighbors=5)\nknn.fit(X_train_s, y_train)"],
+    ['Tune','Steps 6–8','Station 8','Try K = 1…30, feature subsets and metrics. Choose by cross-validation on the training set.',"model = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=k))\ncross_val_score(model, X_train, y_train, cv=5).mean()"],
+    ['Evaluate','Steps 9–10','Station 11','Test the final model ONCE on the locked test set. Use the confusion matrix and report.',"y_pred = final_model.predict(X_test)\nConfusionMatrixDisplay.from_predictions(y_test, y_pred)\nprint(classification_report(y_test, y_pred))"],
+    ['Conclude','Step 11','All stations','Answer RQ1–RQ3, then state limitations and future work.',"# RQ1: best K = ...\n# RQ2: best features = ...\n# RQ3: metric / weighting / scaling = ..."]];
+  const ol=$('#pipe12');ol.innerHTML=ST.map((s,j)=>'<li><button data-j="'+j+'"><span class="pn">'+String(j+1).padStart(2,'0')+' · '+s[1]+'</span><span class="pt">'+s[0]+'</span></button></li>').join('');
+  function sel(j){$$('#pipe12 button').forEach((b,t)=>b.classList.toggle('on',t===j));const s=ST[j];
+    $('#pd12').innerHTML='<div class="lab-head"><span class="lab-title">'+(j+1)+'. '+s[0]+'</span><span class="chip">Notebook '+s[1]+'</span><span class="chip">'+s[2]+'</span></div><p>'+s[3]+'</p><pre>'+s[4].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>';}
+  $$('#pipe12 button').forEach(b=>b.addEventListener('click',()=>{stop();sel(+b.dataset.j);}));
+  let timer=null;function stop(){if(timer){clearInterval(timer);timer=null;$('#play12').textContent='Play';}}
+  $('#play12').addEventListener('click',()=>{if(timer){stop();return;}let j=0;sel(0);$('#play12').textContent='Pause';timer=setInterval(()=>{j++;if(j>=ST.length){stop();return;}sel(j);},RM?2500:1800);});
+  sel(0);
+})();
+
+/* ---------- Quizzes, rail, progress ---------- */
+const TITLES=['What is a pattern?','Rules vs learning','Meet the irises','Features & labels','Feature space','Distance','The KNN algorithm','Choosing K','Feature scaling','Train / test split','Measuring performance','The whole pipeline'];
+const QUIZ={
+ 1:[['Which of these is a pattern-recognition task?',['Adding two numbers','Unlocking a phone with your face','Saving a file'],1,'Face unlock compares a new face to patterns learned from your earlier photos.'],
+    ['Why did the groups change when we switched from shape to colour?',['The objects changed','We paid attention to a different property (feature)','The computer made a mistake'],1,'Same objects, different feature, so a different pattern. Choosing features matters.']],
+ 2:[['In supervised learning, the computer is given…',['only inputs','inputs together with the correct answers (labels)','only hand-written rules'],1,'“Supervised” means the examples come with the right answers, like a teacher marking homework.'],
+    ['Why can no single petal-length threshold separate versicolor from virginica perfectly?',['Their petal lengths overlap','The slider is broken','Virginica has no petals'],0,'Some versicolor flowers have longer petals than some virginica ones. The groups overlap.']],
+ 3:[['How many measurements (features) does each flower have?',['3','4','150'],1,'Sepal length, sepal width, petal length and petal width.'],
+    ['Which species has tiny petals that make it easy to recognise?',['setosa','versicolor','virginica'],0,'Setosa petals are about 1.5 cm long. The other two have petals of 4–6 cm.']],
+ 4:[['In the notebook, X holds…',['the species names','the measurements (features)','the accuracy'],1,'X = features (inputs), y = labels (answers).'],
+    ['[6.3, 3.3, 6.0, 2.5] is a…',['label','feature vector','dataset'],1,'It is one flower’s 4 measurements: a feature vector.']],
+ 5:[['Which pair of features separates the species best?',['sepal length & sepal width','petal length & petal width','they are all equally good'],1,'Petal measurements form three almost separate clouds. Sepal measurements overlap a lot.'],
+    ['Which two species overlap the most?',['setosa & versicolor','versicolor & virginica','setosa & virginica'],1,'Setosa sits far away on its own. Versicolor and virginica touch and overlap.']],
+ 6:[['A = (1, 1), B = (4, 5). What is the Euclidean distance?',['5','7','25'],0,'√(3² + 4²) = √25 = 5.'],
+    ['Same points. What is the Manhattan distance?',['5','7','12'],1,'|3| + |4| = 7. Walking the grid is always at least as long as the straight line.']],
+ 7:[['With K = 5 the neighbours are 3 virginica and 2 versicolor. What is the prediction?',['virginica','versicolor','no prediction'],0,'Majority vote: 3 beats 2.'],
+    ['What does KNN do during “training”?',['adjusts millions of weights','simply stores the examples','deletes unusual flowers'],1,'KNN is a lazy learner. All the work happens when a new flower is classified.']],
+ 8:[['Why is training accuracy 100% at K = 1?',['Each flower is its own nearest neighbour','K = 1 is always the best choice','The dataset is tiny'],0,'Distance 0 to itself, so it just copies its own label. That is memorisation, not learning.'],
+    ['What happens with a very large K (e.g. 149 of 150 flowers)?',['Perfect accuracy','Underfitting: the votes come from everywhere and local patterns are lost','Overfitting'],1,'Too many voters from far away drown out the true local neighbours.']],
+ 9:[['Why does scaling matter for KNN?',['It makes the code run faster','Features with bigger numbers would dominate the distance','It removes outliers'],1,'Distance adds up raw differences, so big-number features shout the loudest.'],
+    ['After standardisation, each feature has…',['mean 0 and standard deviation 1','values between 0 and 100','its original values'],0,'That is what z = (x − mean)/std does.']],
+ 10:[['Why do we keep a separate test set?',['To make training faster','To measure performance on unseen data honestly','Python requires it'],1,'Otherwise we only measure memorisation.'],
+     ['“Stratify” in train_test_split means…',['the test set keeps the same class proportions','the data is sorted','the test set is bigger'],0,'With stratify=y the test set gets 10 of each species, not, say, 3 setosa and 17 virginica.']],
+ 11:[['A flower is truly virginica but predicted versicolor. Where does it go in the confusion matrix?',['row virginica, column versicolor','row versicolor, column virginica','on the diagonal'],0,'Rows = truth, columns = prediction. The diagonal holds only the correct predictions.'],
+     ['Why use cross-validation instead of one single split?',['Every flower gets tested once, so the estimate is more stable','It is faster','It always increases accuracy'],0,'One 30-flower test set is noisy: one mistake = 3.3%. CV averages over several test folds.']],
+ 12:[['Which order is correct?',['Fit the scaler on all data, then split','Split first, then fit the scaler on the training data only','Evaluate first, then split'],1,'Fitting on all the data leaks test information into training.'],
+     ['Which data do we use to choose the best K?',['The test set','Cross-validation on the training set','Accuracy on the whole dataset'],1,'The test set stays locked until the very end, so its score stays honest.']]};
+const KEY='iris-knn-journey-v1';let DONE=new Set();
+try{const raw=localStorage.getItem(KEY);if(raw)DONE=new Set(JSON.parse(raw));}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify([...DONE]));}catch(e){}}
+$('#railList').innerHTML=TITLES.map((t,j)=>'<li><a href="#s'+(j+1)+'" data-s="'+(j+1)+'"><span class="rn">'+String(j+1).padStart(2,'0')+'</span><span>'+t+'</span><span class="ck">✓</span></a></li>').join('');
+function progress(){const n=DONE.size;$('#progFill').style.width=(n/12*100)+'%';$('#progText').textContent=n+' / 12 stations';
+  $$('#railList a').forEach(a=>a.classList.toggle('done',DONE.has(+a.dataset.s)));
+  $$('.quiz').forEach(q=>{const st=+q.dataset.station;const b=q.querySelector('.qstate');if(b){b.className='qstate pill '+(DONE.has(st)?'good':'mid');b.textContent=DONE.has(st)?'Station complete ✓':'Answer both to complete';}});}
+$$('.quiz').forEach(qz=>{const st=+qz.dataset.station;const qs=QUIZ[st];const right=new Set();
+  qz.innerHTML='<div class="quiz-h"><h3>Check-in</h3><span class="qstate pill mid"></span></div>'+qs.map((q,qi)=>'<div class="qq" data-q="'+qi+'"><p class="qt">'+(qi+1)+'. '+q[0]+'</p><div class="opts">'+q[1].map((o,oi)=>'<button class="opt" data-o="'+oi+'">'+o+'</button>').join('')+'</div><p class="fb" aria-live="polite"></p></div>').join('');
+  $$('.qq',qz).forEach(qq=>{const qi=+qq.dataset.q,q=qs[qi];$$('.opt',qq).forEach(b=>b.addEventListener('click',()=>{const oi=+b.dataset.o;const fb=$('.fb',qq);
+    $$('.opt',qq).forEach(x=>x.classList.remove('right','wrong'));
+    if(oi===q[2]){b.classList.add('right');fb.className='fb ok';fb.textContent='Correct. '+q[3];right.add(qi);if(right.size===qs.length){DONE.add(st);save();progress();}}
+    else{b.classList.add('wrong');fb.className='fb no';fb.textContent='Not quite. Read the station again and try another answer.';}}));});
+  if(DONE.has(st)){$$('.qq',qz).forEach(qq=>{const qi=+qq.dataset.q;const b=$$('.opt',qq)[qs[qi][2]];b.classList.add('right');const fb=$('.fb',qq);fb.className='fb ok';fb.textContent='Correct. '+qs[qi][3];});}});
+progress();
+if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){const id=e.target.id;$$('#railList a').forEach(a=>a.classList.toggle('cur',a.getAttribute('href')==='#'+id));}});},{rootMargin:'-40% 0px -55% 0px'});$$('.station').forEach(s=>io.observe(s));}
+
+/* ---------- Resize & theme ---------- */
+function redrawAll(){STAGES.forEach(s=>{s.fit();s.draw();});}
+let rt=null;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(redrawAll,120);});
+function onTheme(){readPal();STAGES.forEach(s=>s.draw());THEME_CBS.forEach(f=>f());}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',onTheme);
+new MutationObserver(onTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(redrawAll);
+})();
+</script>
+
+</html>
