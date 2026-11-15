@@ -203,7 +203,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:100%}
 .fold .fs{font-family:var(--f-mono);font-size:14px;font-weight:500;min-height:1.4em}
 
 /* station 12 */
-.pipe{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.pipe{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .pipe button{width:100%;text-align:left;border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:10px 12px;cursor:pointer;display:grid;gap:2px;transition:background .3s,border-color .3s,transform .3s}
 .pipe button:hover{border-color:var(--accent)}
 .pipe button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);transform:translateY(-2px)}
@@ -594,7 +594,7 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:100%}
         <p class="story">You now know every piece. Here is the whole machine, in the order the notebook runs it. In your report and viva you will walk through exactly this flow.</p>
         <div class="wwh">
           <div class="w"><span class="wl">Why</span><p>Examiners want to see that you understand how the pieces connect, and why the order matters (split <i>before</i> scaling, tune on CV, test once).</p></div>
-          <div class="w"><span class="wl">What</span><p>Collect → Explore → Split → Scale → Train → Tune → Evaluate → Conclude. Every pattern-recognition system follows this skeleton.</p></div>
+          <div class="w"><span class="wl">What</span><p>Collect → Explore → Split → Scale → Train → Tune → Evaluate → Research → Conclude. Every pattern-recognition system follows this skeleton.</p></div>
           <div class="w"><span class="wl">How</span><p>Press <i>Play</i>, or click any stage to see its purpose, its notebook step, and the code that does it.</p></div>
         </div>
         <div class="lab">
@@ -611,7 +611,8 @@ input[type=range]{accent-color:var(--accent);width:180px;max-width:100%}
         <h2>Now build it for real</h2>
         <ol>
           <li>Open <code class="mono">KNN_Iris_Project.ipynb</code> in Google Colab (File → Upload notebook).</li>
-          <li>Run Steps 0–11 in order. Before each step, revisit the station named in its chip.</li>
+          <li>Run Steps 0–13 in order. Before each step, revisit the station named in its chip.</li>
+          <li>Steps 11–12 are the research extensions: KNN-Shapley data valuation and conformal prediction.</li>
           <li>Fill in every 📝 “What did we observe?” cell. Those notes become your report.</li>
           <li>Use <code class="mono">PROJECT_GUIDE.md</code> for the report outline, the glossary and the viva questions.</li>
         </ol>
@@ -1012,7 +1013,8 @@ SPLIT=makeSplit(42,20);
     ['Train','Step 5','Stations 6–7','KNN “training” = storing the examples.',"knn = KNeighborsClassifier(n_neighbors=5)\nknn.fit(X_train_s, y_train)"],
     ['Tune','Steps 6–8','Station 8','Try K = 1…30, feature subsets and metrics. Choose by cross-validation on the training set.',"model = make_pipeline(StandardScaler(), KNeighborsClassifier(n_neighbors=k))\ncross_val_score(model, X_train, y_train, cv=5).mean()"],
     ['Evaluate','Steps 9–10','Station 11','Test the final model ONCE on the locked test set. Use the confusion matrix and report.',"y_pred = final_model.predict(X_test)\nConfusionMatrixDisplay.from_predictions(y_test, y_pred)\nprint(classification_report(y_test, y_pred))"],
-    ['Conclude','Step 11','All stations','Answer RQ1–RQ3, then state limitations and future work.',"# RQ1: best K = ...\n# RQ2: best features = ...\n# RQ3: metric / weighting / scaling = ..."]];
+    ['Research','Steps 11–12','Beyond the stations','Two ideas from recent papers: KNN-Shapley finds harmful (mislabelled) training flowers; conformal prediction outputs species sets with a 90% guarantee.',"values = knn_shapley(X_tr_s, y_tr_noisy, X_val_s, y_val, K=best_k)\nq_hat = conformal_quantile(score_margin(P_cal, y_cal), alpha=0.10)\nsets = prediction_sets(P_test, q_hat, score_margin)"],
+    ['Conclude','Step 13','All stations','Answer RQ1–RQ5, then state limitations and future work.',"# RQ1: best K = ...\n# RQ2: best features = ...\n# RQ3: metric / weighting / scaling = ...\n# RQ4: KNN-Shapley found ...% of mislabelled flowers\n# RQ5: 90% conformal coverage = ..., average set size = ..."]];
   const ol=$('#pipe12');ol.innerHTML=ST.map((s,j)=>'<li><button data-j="'+j+'"><span class="pn">'+String(j+1).padStart(2,'0')+' · '+s[1]+'</span><span class="pt">'+s[0]+'</span></button></li>').join('');
   function sel(j){$$('#pipe12 button').forEach((b,t)=>b.classList.toggle('on',t===j));const s=ST[j];
     $('#pd12').innerHTML='<div class="lab-head"><span class="lab-title">'+(j+1)+'. '+s[0]+'</span><span class="chip">Notebook '+s[1]+'</span><span class="chip">'+s[2]+'</span></div><p>'+s[3]+'</p><pre>'+s[4].replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</pre>';}
