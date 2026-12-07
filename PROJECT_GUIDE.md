@@ -58,7 +58,9 @@ Tick the boxes as you go. Each notebook step maps to a Learning Journey station.
 - [ ] Run **Steps 9–10** (confusion matrix, decision boundaries).
 - [ ] 🔬 Run **Step 11: KNN-Shapley data valuation** → answers RQ4. Also try `K_VAL = 1`.
 - [ ] 🔬 Run **Step 12: Conformal prediction** → answers RQ5.
-- [ ] Run **Step 13** (conclusions summary table) and fill in the conclusions.
+- [ ] 🧪 Run **Steps 13–17** (statistics, NCA, classifier comparison, other datasets, robustness) → answers RQ6–RQ9. The whole notebook runs in about 1–2 minutes.
+- [ ] 🎮 Try the **Step 18** demo sliders. Use it live in the presentation.
+- [ ] Run **Step 19** (both summary tables) and read the conclusions together.
 - [ ] Read the abstracts of the research papers in section 6 (references 5–11). You must be able to explain them in your own words.
 - [ ] Write the report using the template in section 6.
 - [ ] Build slides (≈10 slides, see section 7).
@@ -70,6 +72,7 @@ Tick the boxes as you go. Each notebook step maps to a Learning Journey station.
 | EDA (Step 2), Experiment B (features) | Experiments A (K) and C (metrics), decision boundaries | Learning Journey, conclusions, slides, viva practice |
 | Report: Introduction, Dataset, Results B | Report: Method, Results A & C | Report: Abstract, Discussion, Conclusion |
 | 🔬 Step 11: KNN-Shapley (RQ4) | 🔬 Step 12: Conformal prediction (RQ5) | Related-work section (both papers' ideas) |
+| 🔬 Steps 14–15: NCA and classifier comparison (RQ7–RQ8) | 🧪 Steps 13, 16–17: statistics, other datasets, robustness (RQ6, RQ9) | 🎮 Step 18 demo for the presentation |
 
 ---
 
